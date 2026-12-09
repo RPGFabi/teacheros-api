@@ -262,4 +262,41 @@ final class AssignmentRulesTest extends TestCase
         $this->assertFalse($this->rules->shorteningLosesValidDays('2026-06-30', '2026-07-31'), 'verlaengert, auch wenn beides vor heute liegt');
         $this->assertFalse($this->rules->shorteningLosesValidDays('2026-06-30', '2026-06-30'), 'unveraendertes Ende');
     }
+    // --- Ueberschneidung ueber Elternobjekte hinweg und Wechsel (Klassenmitgliedschaft, #73) ---
+
+    public function testOverlapsAnyErkenntGemeinsameTageNacheinanderIstFrei(): void
+    {
+        $others = [$this->assignment('a', 's', '2026-09-14', '2027-02-01')];
+
+        $this->assertTrue($this->rules->overlapsAny($this->year, new Validity('2027-01-31', null), $others));
+        $this->assertFalse($this->rules->overlapsAny($this->year, new Validity('2027-02-01', null), $others));
+        $this->assertFalse($this->rules->overlapsAny($this->year, new Validity('2026-09-14', null), []));
+    }
+
+    public function testHandoverBeendetAmVortagUndUebernimmtDasEnde(): void
+    {
+        [$old, $new] = $this->rules->handover($this->year, $this->assignment('a', 's', '2026-09-14', '2027-04-01'), '2027-02-01');
+
+        $this->assertSame(['2026-09-14', '2027-02-01'], [$old->validFrom, $old->validUntil]);
+        $this->assertSame('2027-01-31', $old->lastDay($this->year));
+        $this->assertSame(['2027-02-01', '2027-04-01'], [$new->validFrom, $new->validUntil]);
+    }
+
+    public function testHandoverHeuteEndetGesternDieBewussteAusnahme(): void
+    {
+        [$old, $new] = $this->rules->handover($this->year, $this->assignment('a', 's', '2026-09-14', null), '2026-11-21');
+
+        $this->assertSame('2026-11-20', $old->lastDay($this->year));
+        $this->assertSame(['2026-11-21', null], [$new->validFrom, $new->validUntil]);
+    }
+
+    public function testHandoverLehntVergangenheitUndTageAusserhalbAb(): void
+    {
+        $running = $this->assignment('a', 's', '2026-09-14', '2027-01-01');
+
+        $this->assertRejected('change_date_in_past', 422, fn () => $this->rules->handover($this->year, $running, '2026-11-20'));
+        $this->assertRejected('invalid_validity', 422, fn () => $this->rules->handover($this->year, $running, '2027-01-01'));
+        $this->assertRejected('invalid_validity', 422, fn () => $this->rules->handover($this->year, $this->assignment('b', 's', '2026-12-01', null), '2026-12-01'));
+        $this->assertRejected('invalid_request', 400, fn () => $this->rules->handover($this->year, $running, null));
+    }
 }

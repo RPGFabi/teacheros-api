@@ -1,0 +1,40 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TeacherOS\Modules\ClassMemberships;
+
+use TeacherOS\Bootstrap\ApiRouter;
+use TeacherOS\Bootstrap\ModuleRegistration;
+use TeacherOS\Modules\Classes\ClassLinkGuards;
+use TeacherOS\Modules\SchoolYears\SchoolYearGuards;
+use TeacherOS\Modules\Students\StudentLinkGuards;
+use TeacherOS\Shared\Assignments\AssignmentRules;
+use TeacherOS\Shared\Assignments\AssignmentSchoolYearGuard;
+use TeacherOS\Shared\Clock\Clock;
+use TeacherOS\Shared\Clock\SystemClock;
+use TeacherOS\Shared\Extension\ExtensionPoints;
+
+/**
+ * Anmeldung der Klassenmitgliedschaften (Ticket #73) an einer Stelle: die Routen, der Einwand gegen das Aendern eines Schuljahres,
+ * aus dem Mitgliedschaften herausfielen oder dessen neues Ende gegoltene Tage kuerzte ({@see AssignmentSchoolYearGuard}), und die
+ * Verknuepfungen "Klasse mit Mitgliedern" ({@see ClassMembershipsClassLinkGuard}, nur archivieren) und "Schueler/in mit
+ * Mitgliedschaft" ({@see ClassMembershipsStudentLinkGuard}, nicht loeschen). Ein Schuljahr mit Mitgliedschaften hat Klassen und
+ * laesst sich deshalb schon nicht loeschen (`ClassesSchoolYearGuard`).
+ */
+final class ClassMembershipsModule implements ModuleRegistration
+{
+    public function register(ApiRouter $router, ExtensionPoints $points): void
+    {
+        $points->get(SchoolYearGuards::class)->register(new AssignmentSchoolYearGuard(ClassMembershipKind::get()));
+        $points->get(ClassLinkGuards::class)->register(new ClassMembershipsClassLinkGuard());
+        $points->get(StudentLinkGuards::class)->register(new ClassMembershipsStudentLinkGuard());
+        ClassMembershipRoutes::register($router, $this->controller($points));
+    }
+
+    /** Der Controller mit dem Dienst dieser Anwendung; auch fuer die Probe-Routen der Tests, dort mit fester Uhr. */
+    public function controller(ExtensionPoints $points, Clock $clock = new SystemClock()): ClassMembershipsController
+    {
+        return new ClassMembershipsController(new ClassMemberships(rules: new AssignmentRules($clock)));
+    }
+}

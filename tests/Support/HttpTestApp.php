@@ -196,6 +196,7 @@ final class HttpTestApp
     public function resetClasses(): void
     {
         $this->resetTeachingGroups();
+        $this->pdo()->exec('DELETE FROM `class_memberships`');
         $this->pdo()->exec('DELETE FROM `class_leaders`');
         $this->pdo()->exec('DELETE FROM `test_class_links`');
         $this->pdo()->exec('DELETE FROM `classes`');
@@ -216,6 +217,7 @@ final class HttpTestApp
     /** Entfernt alle Schueler/innen (Testaufbau). */
     public function resetStudents(): void
     {
+        $this->pdo()->exec('DELETE FROM `class_memberships`');
         $this->pdo()->exec('DELETE FROM `test_student_links`');
         $this->pdo()->exec('DELETE FROM `students`');
         $this->pdo()->exec('DELETE FROM `persons`');
@@ -225,6 +227,18 @@ final class HttpTestApp
     public function linkStudent(string $studentId): void
     {
         $this->pdo()->prepare('INSERT INTO `test_student_links` (`student_id`) VALUES (?)')->execute([$studentId]);
+    }
+
+    /** @return list<array<string,mixed>> alle Klassenmitgliedschaften nach Beginn */
+    public function classMemberships(): array
+    {
+        return $this->pdo()->query('SELECT * FROM `class_memberships` ORDER BY `valid_from`, `created_at`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Traegt eine Klassenmitgliedschaft direkt ein (Testaufbau, z. B. eine schon begonnene). */
+    public function insertClassMembership(string $id, string $classId, string $studentId, string $from, ?string $until = null): void
+    {
+        $this->pdo()->prepare('INSERT INTO `class_memberships` (`id`, `class_id`, `student_id`, `valid_from`, `valid_until`) VALUES (?, ?, ?, ?, ?)')->execute([$id, $classId, $studentId, $from, $until]);
     }
 
     /** @return list<array<string,mixed>> nach Anlegezeitpunkt */
