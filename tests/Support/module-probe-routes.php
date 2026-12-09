@@ -17,6 +17,9 @@ use TeacherOS\Modules\ClassLeaders\ClassLeadersModule;
 use TeacherOS\Modules\ClassMemberships\ClassMembershipKind;
 use TeacherOS\Modules\ClassMemberships\ClassMembershipRoutes;
 use TeacherOS\Modules\ClassMemberships\ClassMembershipsModule;
+use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipKind;
+use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipRoutes;
+use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipsModule;
 use TeacherOS\Modules\Classes\ClassesModule;
 use TeacherOS\Modules\Classes\ClassLinkGuard;
 use TeacherOS\Modules\Classes\ClassLinkGuards;
@@ -218,6 +221,15 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
         '/api/test/dated-class-memberships',
     );
 
+    // Fachgruppenmitgliedschaften (Ticket #74): unter `observe` und, unter `core`, mit der Test-Uhr (TEST_TODAY).
+    TeachingGroupMembershipRoutes::register($router, (new TeachingGroupMembershipsModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-teaching-group-memberships');
+    TeachingGroupMembershipRoutes::register(
+        $router,
+        (new TeachingGroupMembershipsModule())->controller($points, is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
+        ModuleCatalog::CORE,
+        '/api/test/dated-teaching-group-memberships',
+    );
+
     // Schuljahr-Einwaende der Zuordnungen mit fester Uhr: die echten Einwaende (die der Module) kennen die echte Uhr; mit TEST_TODAY
     // meldet sich zusaetzlich je Art ein Einwand mit dem festen Tag an ("Test mit festem Datum").
     if (is_string($today) && $today !== '') {
@@ -225,6 +237,7 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
         $points->get(SchoolYearGuards::class)->register(new AssignmentSchoolYearGuard(TeacherAssignmentKind::get(), rules: $dated));
         $points->get(SchoolYearGuards::class)->register(new AssignmentSchoolYearGuard(ClassLeaderKind::get(), rules: $dated));
         $points->get(SchoolYearGuards::class)->register(new AssignmentSchoolYearGuard(ClassMembershipKind::get(), rules: $dated));
+        $points->get(SchoolYearGuards::class)->register(new AssignmentSchoolYearGuard(TeachingGroupMembershipKind::get(), rules: $dated));
     }
 
     // Stellvertretend fuer ein spaeteres Zuordnungs-Modul (#67, #68): liest die Obergrenzen der Schuleinstellungen

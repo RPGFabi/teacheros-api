@@ -217,6 +217,7 @@ final class HttpTestApp
     /** Entfernt alle Schueler/innen (Testaufbau). */
     public function resetStudents(): void
     {
+        $this->pdo()->exec('DELETE FROM `teaching_group_memberships`');
         $this->pdo()->exec('DELETE FROM `class_memberships`');
         $this->pdo()->exec('DELETE FROM `test_student_links`');
         $this->pdo()->exec('DELETE FROM `students`');
@@ -239,6 +240,12 @@ final class HttpTestApp
     public function insertClassMembership(string $id, string $classId, string $studentId, string $from, ?string $until = null): void
     {
         $this->pdo()->prepare('INSERT INTO `class_memberships` (`id`, `class_id`, `student_id`, `valid_from`, `valid_until`) VALUES (?, ?, ?, ?, ?)')->execute([$id, $classId, $studentId, $from, $until]);
+    }
+
+    /** @return list<array<string,mixed>> alle Fachgruppenmitgliedschaften nach Beginn */
+    public function teachingGroupMemberships(): array
+    {
+        return $this->pdo()->query('SELECT * FROM `teaching_group_memberships` ORDER BY `valid_from`, `created_at`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
     }
 
     /** @return list<array<string,mixed>> nach Anlegezeitpunkt */
@@ -270,6 +277,7 @@ final class HttpTestApp
     /** Entfernt alle Fachgruppen samt ihrer Klassen (Testaufbau). */
     public function resetTeachingGroups(): void
     {
+        $this->pdo()->exec('DELETE FROM `teaching_group_memberships`');
         $this->pdo()->exec('DELETE FROM `teacher_assignments`');
 
         $this->pdo()->exec('DELETE FROM `test_teaching_group_links`');
