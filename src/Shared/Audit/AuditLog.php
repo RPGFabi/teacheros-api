@@ -156,6 +156,15 @@ final class AuditLog
     /** Eine Schüler/in ohne je eine Mitgliedschaft wurde endgültig gelöscht (Ticket #72); Objekt: Kennung, ohne Kontext. */
     public const STUDENT_DELETED = 'student.deleted';
 
+    /** Austritt einer Schüler/in (Ticket #75); Objekt `student`: Kennung, Kontext: leave_id, last_day (Stichtag). Die Mitgliedschaften, die dabei enden oder wegfallen, haben eigene Einträge. */
+    public const STUDENT_LEFT = 'student.left';
+
+    /** Ein geplanter Austritt wurde zurückgenommen (Ticket #75); Objekt `student`: Kennung, Kontext: leave_id, last_day. */
+    public const STUDENT_LEAVE_WITHDRAWN = 'student.leave_withdrawn';
+
+    /** Rückkehr einer ausgetretenen Schüler/in (Ticket #75); Objekt `student`: Kennung, Kontext: leave_id, returns_on (erster Tag zurück). */
+    public const STUDENT_RETURNED = 'student.returned';
+
     // --- Klassenmitgliedschaften ---
 
     /** Eine Schüler/in wurde Mitglied einer Klasse (Ticket #73); Objekt `class_membership`: Kennung der Mitgliedschaft, Kontext: class_id, student_id, starts_on (erster Tag), ends_on (letzter Tag einschließlich, null = offen). Keine Namen. */

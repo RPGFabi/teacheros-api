@@ -219,6 +219,7 @@ final class HttpTestApp
     {
         $this->pdo()->exec('DELETE FROM `class_memberships`');
         $this->pdo()->exec('DELETE FROM `test_student_links`');
+        $this->pdo()->exec('DELETE FROM `student_leaves`');
         $this->pdo()->exec('DELETE FROM `students`');
         $this->pdo()->exec('DELETE FROM `persons`');
     }
@@ -233,6 +234,18 @@ final class HttpTestApp
     public function classMemberships(): array
     {
         return $this->pdo()->query('SELECT * FROM `class_memberships` ORDER BY `valid_from`, `created_at`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** @return list<array<string,mixed>> alle Austritte nach Stichtag */
+    public function studentLeaves(): array
+    {
+        return $this->pdo()->query('SELECT `id`, `student_id`, `last_day`, `returns_on` FROM `student_leaves` ORDER BY `last_day`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Traegt einen Austritt direkt ein (Testaufbau, z. B. einen schon wirksamen). */
+    public function insertStudentLeave(string $id, string $studentId, string $lastDay, ?string $returnsOn = null): void
+    {
+        $this->pdo()->prepare('INSERT INTO `student_leaves` (`id`, `student_id`, `last_day`, `returns_on`) VALUES (?, ?, ?, ?)')->execute([$id, $studentId, $lastDay, $returnsOn]);
     }
 
     /** Traegt eine Klassenmitgliedschaft direkt ein (Testaufbau, z. B. eine schon begonnene). */

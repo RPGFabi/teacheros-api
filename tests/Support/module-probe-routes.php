@@ -218,6 +218,14 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
         '/api/test/dated-class-memberships',
     );
 
+    // Schueler/innen mit Austritt und Rueckkehr (Ticket #75): unter `core` mit der Test-Uhr (TEST_TODAY).
+    StudentRoutes::register(
+        $router,
+        (new StudentsModule())->controller($points, is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
+        ModuleCatalog::CORE,
+        '/api/test/dated-students',
+    );
+
     // Schuljahr-Einwaende der Zuordnungen mit fester Uhr: die echten Einwaende (die der Module) kennen die echte Uhr; mit TEST_TODAY
     // meldet sich zusaetzlich je Art ein Einwand mit dem festen Tag an ("Test mit festem Datum").
     if (is_string($today) && $today !== '') {

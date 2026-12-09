@@ -72,6 +72,30 @@ final class ClassMembershipRepository
         return $stmt->fetchAll(\PDO::FETCH_ASSOC);
     }
 
+    /**
+     * Fuer den Austritt (Ticket #75): alle Mitgliedschaften der Schueler/in, sperrend gelesen (nur die Mitgliedschaften, nicht ihre
+     * Klassen), danach das Schuljahresende ihrer Klassen nicht sperrend. Die Schueler/in ist schon gesperrt.
+     *
+     * @return list<array{id:string,class_id:string,valid_from:string,valid_until:?string,year_ends_on:string}>
+     */
+    public function lockOfStudentForLeave(string $studentId): array
+    {
+        $pdo = DB::getInstance();
+        $stmt = $pdo->prepare('SELECT `id`, `class_id`, `valid_from`, `valid_until` FROM `class_memberships` WHERE `student_id` = :student ORDER BY `valid_from`, `id` FOR UPDATE');
+        $stmt->execute(['student' => $studentId]);
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            return [];
+        }
+        $classIds = array_values(array_unique(array_column($rows, 'class_id')));
+        $ends = $pdo->prepare(
+            'SELECT c.`id`, y.`ends_on` FROM `classes` c JOIN `school_years` y ON y.`id` = c.`school_year_id` WHERE c.`id` IN (' . implode(', ', array_fill(0, count($classIds), '?')) . ')'
+        );
+        $ends->execute($classIds);
+        $endsOn = $ends->fetchAll(\PDO::FETCH_KEY_PAIR);
+        return array_map(static fn (array $row): array => $row + ['year_ends_on' => (string) $endsOn[$row['class_id']]], $rows);
+    }
+
     /** Hatte die Schueler/in je eine Klassenmitgliedschaft (auch eine beendete oder kuenftige)? */
     public function studentHasMemberships(string $studentId): bool
     {

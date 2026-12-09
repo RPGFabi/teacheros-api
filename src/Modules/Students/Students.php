@@ -6,6 +6,8 @@ namespace TeacherOS\Modules\Students;
 
 use TeacherOS\Shared\Audit\Actor;
 use TeacherOS\Shared\Audit\AuditLog;
+use TeacherOS\Shared\Clock\Clock;
+use TeacherOS\Shared\Clock\SystemClock;
 use TeacherOS\Shared\Database\Transactions;
 use TeacherOS\Shared\Exceptions\CodedException;
 use TeacherOS\Shared\Text\Text;
@@ -18,40 +20,120 @@ use TeacherOS\Shared\Uuid;
  * nirgends etwas an ihr haengt; die Mitgliedschaften melden sich ueber {@see StudentLinkGuards} an. Ein gleicher Name (ohne
  * Gross-/Kleinschreibung) bei gleichem Geburtsdatum ergibt nur einen Hinweis ({@see self::possibleDuplicates()}), keine Ablehnung.
  * Das Audit haelt nur Kennungen fest, nie Namen oder Geburtsdatum.
+ *
+ * Austritt, Ruecknahme und Rueckkehr (Ticket #75, GLOSSARY.md: Austritt; Regeln in {@see StudentLeaveRules}): Ob eine Schueler/in
+ * `active` oder `left` ist, folgt allein aus dem Datum ihrer Austritte. Beim Austritt beenden die Mitgliedschafts-Module ihre
+ * Mitgliedschaften ueber {@see StudentLeaveHandlers}, in derselben Transaktion. Sperren: zuerst die Schueler/in (Person, dann
+ * Schuelerschaft), dann ihre Austritte, dann was die Handler sperren; die Mitgliedschafts-Module sperren beim Anlegen und beim
+ * Klassenwechsel ebenfalls zuerst die Schueler/in, so laufen beide nacheinander.
  */
 final class Students
 {
     public const DEFAULT_PER_PAGE = 50;
     public const MAX_PER_PAGE = 200;
 
+    private readonly StudentLeaveRules $rules;
+
     public function __construct(
         private readonly StudentRepository $repository = new StudentRepository(),
         private readonly AuditLog $audit = new AuditLog(),
         private readonly StudentLinkGuards $linkGuards = new StudentLinkGuards(),
+        private readonly StudentLeaveHandlers $leaveHandlers = new StudentLeaveHandlers(),
+        private readonly StudentLeaveRepository $leaves = new StudentLeaveRepository(),
+        Clock $clock = new SystemClock(),
     ) {
+        $this->rules = new StudentLeaveRules($clock);
     }
+
 
     /**
      * Eine Seite der Schueler/innen, nach Nachname, dann Vorname. Die Suche zerlegt $search an Leerraum; jeder Begriff muss in Vor-
-     * oder Nachname vorkommen (Teilstring, ohne Gross-/Kleinschreibung), die Reihenfolge der Begriffe ist egal.
+     * oder Nachname vorkommen (Teilstring, ohne Gross-/Kleinschreibung), die Reihenfolge der Begriffe ist egal. $status filtert nach
+     * dem Status heute (`active`, `left`; null fuer alle).
      *
      * @return array{students:list<Student>,page:int,per_page:int,total:int}
      */
-    public function list(string $search = '', int $page = 1, int $perPage = self::DEFAULT_PER_PAGE): array
+    public function list(string $search = '', int $page = 1, int $perPage = self::DEFAULT_PER_PAGE, ?string $status = StudentLeaveRules::STATUS_ACTIVE): array
     {
         $terms = array_values(array_filter(preg_split('/[\p{Z}\p{Cc}]+/u', Text::clean($search)) ?: [], static fn (string $t): bool => $t !== ''));
+        $today = $this->rules->today();
         return [
-            'students' => $this->repository->page($terms, $perPage, ($page - 1) * $perPage),
+            'students' => $this->repository->page($terms, $status, $today, $perPage, ($page - 1) * $perPage),
             'page' => $page,
             'per_page' => $perPage,
-            'total' => $this->repository->count($terms),
+            'total' => $this->repository->count($terms, $status, $today),
         ];
     }
 
     /** @throws CodedException `student_not_found` (404) */
     public function get(string $id): Student
     {
-        return $this->repository->find($id) ?? self::notFound();
+        return $this->repository->find($id, $this->rules->today()) ?? self::notFound();
+    }
+
+    /**
+     * Die Austritte der Schueler/in als Historie, der aelteste zuerst.
+     *
+     * @return list<StudentLeave>
+     */
+    public function leavesOf(Student $student): array
+    {
+        return $this->leaves->ofStudent($student->id);
+    }
+
+    /**
+     * Austritt zum Stichtag $lastDay (letzter Tag an der Schule, fruehestens heute, auch in der Zukunft), in einer Transaktion:
+     * Die Mitgliedschafts-Module beenden laufende Mitgliedschaften am Stichtag und loeschen spaeter beginnende. Ab dem Folgetag ist
+     * die Schueler/in `left`. Audit `student.left` nur mit Kennung und Stichtag.
+     *
+     * @throws CodedException `student_not_found` (404), `invalid_request` (400), `leave_date_in_past` (422), `student_leave_planned` (409),
+     *     `student_already_left` (409), `leave_before_return` (422)
+     */
+    public function leave(Actor $actor, string $id, mixed $lastDay): Student
+    {
+        Transactions::run(function () use ($actor, $id, $lastDay): void {
+            $this->repository->lock($id) ?? self::notFound();
+            $day = $this->rules->leave($this->leaves->ofStudent($id, lock: true), $lastDay);
+            $leaveId = Uuid::v4();
+            $this->leaves->insert($leaveId, $id, $day);
+            $this->leaveHandlers->onLeave($actor, $id, $day, $this->rules->today());
+            $this->audit->record($actor, AuditLog::STUDENT_LEFT, 'student', $id, ['leave_id' => $leaveId, 'last_day' => $day]);
+        });
+        return $this->get($id);
+    }
+
+    /**
+     * Nimmt einen geplanten Austritt zurueck (bis einschliesslich zum Stichtag). Beendete Mitgliedschaften bleiben beendet.
+     *
+     * @throws CodedException `student_not_found` (404), `student_no_planned_leave` (409), `student_already_left` (409)
+     */
+    public function withdrawLeave(Actor $actor, string $id): Student
+    {
+        Transactions::run(function () use ($actor, $id): void {
+            $this->repository->lock($id) ?? self::notFound();
+            $leave = $this->rules->withdrawable($this->leaves->ofStudent($id, lock: true));
+            $this->leaves->delete($leave->id);
+            $this->audit->record($actor, AuditLog::STUDENT_LEAVE_WITHDRAWN, 'student', $id, ['leave_id' => $leave->id, 'last_day' => $leave->lastDay]);
+        });
+        return $this->get($id);
+    }
+
+    /**
+     * Rueckkehr einer ausgetretenen Schueler/in ab dem Tag $returnsOn (fruehestens heute). Alte Mitgliedschaften leben nicht wieder
+     * auf; neue beginnen fruehestens an diesem Tag ({@see StudentActivity}).
+     *
+     * @throws CodedException `student_not_found` (404), `invalid_request` (400), `student_not_left` (409), `student_leave_planned` (409),
+     *     `return_date_in_past` (422)
+     */
+    public function return(Actor $actor, string $id, mixed $returnsOn): Student
+    {
+        Transactions::run(function () use ($actor, $id, $returnsOn): void {
+            $this->repository->lock($id) ?? self::notFound();
+            [$leave, $day] = $this->rules->returned($this->leaves->ofStudent($id, lock: true), $returnsOn);
+            $this->leaves->setReturn($leave->id, $day);
+            $this->audit->record($actor, AuditLog::STUDENT_RETURNED, 'student', $id, ['leave_id' => $leave->id, 'returns_on' => $day]);
+        });
+        return $this->get($id);
     }
 
     /**
@@ -87,15 +169,12 @@ final class Students
      */
     public function rename(Actor $actor, string $id, mixed $firstName, mixed $lastName): Student
     {
-        $renamed = null;
-        Transactions::run(function () use ($id, $firstName, $lastName, $actor, &$renamed): void {
-            $student = $this->repository->lock($id) ?? self::notFound();
-            $name = StudentName::fromInput($firstName, $lastName);
-            $this->repository->rename($id, $name);
+        Transactions::run(function () use ($id, $firstName, $lastName, $actor): void {
+            $this->repository->lock($id) ?? self::notFound();
+            $this->repository->rename($id, StudentName::fromInput($firstName, $lastName));
             $this->audit->record($actor, AuditLog::STUDENT_RENAMED, 'student', $id);
-            $renamed = new Student($id, $name->firstName, $name->lastName, $student->birthDate);
         });
-        return $renamed;
+        return $this->get($id);
     }
 
     /**
@@ -108,6 +187,7 @@ final class Students
         Transactions::run(function () use ($id, $actor): void {
             $this->repository->lock($id) ?? self::notFound();
             $this->linkGuards->assertDeletable($id);
+            $this->leaves->deleteOfStudent($id);
             $this->repository->delete($id);
             $this->audit->record($actor, AuditLog::STUDENT_DELETED, 'student', $id);
         });

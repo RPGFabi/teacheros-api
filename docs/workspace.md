@@ -547,6 +547,29 @@ Zweites Ticket der Spec #19 (Glossar: Klassenmitgliedschaft, Klassenwechsel, Gü
 - Code: `src/Modules/ClassMemberships/`. Tests: `tests/ClassMemberships/` (HTTP, mit `/api/test/dated-class-memberships` und `TEST_TODAY`), Regeln in `tests/Shared/Assignments/AssignmentRulesTest.php`.
 - Web: Abschnitt „Mitglieder“ in der Detailansicht der Klasse (Liste zu einem Datum, „Mitglied hinzufügen“, „Beenden“, „Löschen“) und Abschnitt „Klassen“ im Detail der Schüler/in (Historie, „Klasse wechseln“, „Beenden“).
 
+## Austritt, Rücknahme und Rückkehr (Ticket #75)
+
+Viertes Ticket der Spec #19 (Glossar: Austritt; Grilling #19 Q6, Q13, Q14, Q20, Q21). Ob eine Schüler/in _aktiv_ oder _ausgetreten_ ist, folgt **allein aus dem Datum** ihrer Austritte, ohne Job und ohne Umschalten von Hand. Recht `students.manage`, Routen unter `core` über `ModuleGate::route()` (Modulprüfung vor dem Recht).
+
+| Endpunkt | Recht | Body / Query | Antwort |
+|---|---|---|---|
+| `GET /api/students?status=active\|left\|all` | `students.view` | `status` optional, Standard `active` (Status heute) | wie #72, jede Schüler/in mit `status` |
+| `POST /api/students/{id}/leave` | `students.manage` | `{last_day}` (Stichtag, letzter Tag an der Schule) | `200 {"student", "possible_duplicates", "leaves"}` |
+| `POST /api/students/{id}/withdraw-leave` | `students.manage` | – | `200` wie oben |
+| `POST /api/students/{id}/return` | `students.manage` | `{returns_on}` (erster Tag zurück) | `200` wie oben |
+
+- **Ausgabe:** `student` trägt `status` (`active`/`left`, heute); Detail und die drei Handlungen liefern zusätzlich `leaves`: `[{id, last_day, returns_on}]`, der älteste zuerst (Historie).
+- **Austritt** (`StudentLeaveRules::leave`): Stichtag frühestens heute, auch in der Zukunft (`422 leave_date_in_past`), an einem Tag, an dem die Schüler/in wieder da ist (`422 leave_before_return`); kein zweiter, solange einer geplant (`409 student_leave_planned`) oder wirksam ist (`409 student_already_left`). In einer Transaktion enden laufende und kommende Mitgliedschaften am Stichtag, später beginnende werden gelöscht. Eine offene Mitgliedschaft, deren Schuljahr vor dem Stichtag endet, bekommt ihr Schuljahresende als festes Ende (sie wächst bei einem verlängerten Schuljahr nicht über den Stichtag). Beendete bleiben unberührt. Ab dem Folgetag ist die Schüler/in `left`.
+- **Rücknahme** bis einschließlich zum Stichtag (`409 student_no_planned_leave`, nach dem Stichtag `409 student_already_left`); der Austritt wird gelöscht, beendete Mitgliedschaften bleiben beendet.
+- **Rückkehr** nur nach einem wirksamen Austritt (`409 student_not_left`, vor dem Stichtag `409 student_leave_planned`), erster Tag zurück frühestens heute (`422 return_date_in_past`). Mitgliedschaften leben nicht wieder auf. Mehrere Austritte und Rückkehren bleiben als Zeilen stehen.
+- **Neue Mitgliedschaften nur an aktiven Tagen** (`StudentActivity`, für alle Mitgliedschafts-Module): an einem Tag nach einem wirksamen Austritt und vor der Rückkehr `409 student_inactive`; über den Stichtag eines geplanten Austritts hinaus `422 membership_after_leave` (auch ohne angegebenes Ende, das sonst bis zum Schuljahresende reicht). Gilt für Anlegen und Klassenwechsel; mit #74 auch für Fachgruppen und Sammelhinzufügen.
+- **Erweiterungspunkt `StudentLeaveHandler`/`StudentLeaveHandlers`** (Modul Students): Die Mitgliedschafts-Module melden an, was beim Austritt mit ihren Mitgliedschaften geschieht (`ClassMembershipsLeaveHandler`); aufgerufen in der Transaktion des Austritts mit Stichtag und heutigem Tag.
+- **Sperren:** Austritt, Rücknahme und Rückkehr sperren die Schüler/in (Person, Schülerschaft), dann ihre Austritte, dann die Handler ihre Mitgliedschaften (`FOR UPDATE`), erst danach wird nicht sperrend gelesen. Anlegen und Klassenwechsel sperren ebenfalls zuerst die Schüler/in; **der Klassenwechsel sperrt seit #75 die Schüler/in vor der Mitgliedschaft** (die Schüler/in einer Mitgliedschaft wird dafür vor der Transaktion gelesen, sie ändert sich nie), damit Austritt und Wechsel sich nicht verklemmen.
+- **Audit** nur mit Kennungen und Tagen: `student.left` (Kontext `leave_id`, `last_day`), `student.leave_withdrawn` (`leave_id`, `last_day`), `student.returned` (`leave_id`, `returns_on`); die beim Austritt beendeten oder gelöschten Mitgliedschaften je ein Eintrag `class_membership.ended`/`.deleted` mit `cause` = `student.left`.
+- **Speicherung:** Tabelle `student_leaves` (Migration 0029: `id`, `student_id`, `last_day`, `returns_on`; Fremdschlüssel auf `students`), gefahrlos wiederholbar. Endgültiges Löschen einer Schüler/in ohne Mitgliedschaft löscht ihre Austritte mit.
+- Code: `src/Modules/Students/StudentLeave*.php`, `StudentActivity.php`, `src/Modules/ClassMemberships/ClassMembershipsLeaveHandler.php`. Tests: `tests/Students/StudentLeavesEndpointsTest.php` (HTTP, mit `/api/test/dated-students` und `TEST_TODAY`), `tests/Students/StudentLeaveRulesTest.php`.
+- Web: im Detail der Schüler/in „Austritt“, „Austritt zurücknehmen“, „Rückkehr“ und die Historie; in der Liste der Filter aktiv/ausgetreten/alle.
+
 ## Typen und Namen für Schuljahr und Klasse (Ticket #69)
 
 Review-Reste aus #17, reines Refactoring: JSON-Antworten und Fehlercodes bleiben unverändert.

@@ -179,7 +179,7 @@ final class StudentsEndpointsTest extends TestCase
         $this->assertSame(201, $r['status'], $r['body']);
         $student = $r['json']['student'];
         $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $student['id']);
-        $this->assertSame(['id' => $student['id'], 'first_name' => 'Anna', 'last_name' => 'Müller', 'birth_date' => '2012-05-17'], $student);
+        $this->assertSame(['id' => $student['id'], 'first_name' => 'Anna', 'last_name' => 'Müller', 'birth_date' => '2012-05-17', 'status' => 'active'], $student);
         $this->assertSame([], $r['json']['possible_duplicates']);
         $this->assertSame([$student['id']], array_column($this->app->persons(), 'id'));
         $this->assertSame([$student['id']], array_column($this->app->studentships(), 'person_id'), 'die Schuelerschaft haengt 1:1 an der Person');
@@ -281,7 +281,7 @@ final class StudentsEndpointsTest extends TestCase
 
         $this->assertSame(200, $r['status'], $r['body']);
         $this->assertSame(['Albers, Zoe', 'Ärztle, Cem', 'Müller, Anna', 'Müller, Ben', 'Zander, Dora'], $this->names($r));
-        $this->assertSame(['id', 'first_name', 'last_name', 'birth_date'], array_keys($r['json']['students'][0]));
+        $this->assertSame(['id', 'first_name', 'last_name', 'birth_date', 'status'], array_keys($r['json']['students'][0]));
     }
 
     public function testListeIstPaginiert(): void
@@ -344,7 +344,7 @@ final class StudentsEndpointsTest extends TestCase
         $r = $this->app->request('GET', self::URI . '/' . $a, $this->headers(self::VIEWER));
 
         $this->assertSame(200, $r['status'], $r['body']);
-        $this->assertSame(['id' => $a, 'first_name' => 'Anna', 'last_name' => 'Müller', 'birth_date' => '2012-05-17'], $r['json']['student']);
+        $this->assertSame(['id' => $a, 'first_name' => 'Anna', 'last_name' => 'Müller', 'birth_date' => '2012-05-17', 'status' => 'active'], $r['json']['student']);
         $this->assertSame([$b], $r['json']['possible_duplicates']);
     }
 
@@ -370,7 +370,7 @@ final class StudentsEndpointsTest extends TestCase
         $r = $this->post($id, 'update', ['first_name' => ' Anna-Lena ', 'last_name' => 'Meier'], self::MANAGER);
 
         $this->assertSame(200, $r['status'], $r['body']);
-        $this->assertSame(['id' => $id, 'first_name' => 'Anna-Lena', 'last_name' => 'Meier', 'birth_date' => '2012-05-17'], $r['json']['student']);
+        $this->assertSame(['id' => $id, 'first_name' => 'Anna-Lena', 'last_name' => 'Meier', 'birth_date' => '2012-05-17', 'status' => 'active'], $r['json']['student']);
         $persons = $this->app->persons();
         $this->assertCount(1, $persons);
         $this->assertSame([$id, 'Anna-Lena', 'Meier'], [$persons[0]['id'], $persons[0]['first_name'], $persons[0]['last_name']]);
