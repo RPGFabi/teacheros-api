@@ -145,6 +145,17 @@ final class AuditLog
     /** Eine noch nie gueltige Zuordnung wurde geloescht (Ticket #67); Objekt: Kennung, Kontext wie beim Anlegen. */
     public const TEACHER_ASSIGNMENT_DELETED = 'teacher_assignment.deleted';
 
+    // --- Schüler/innen ---
+
+    /** Eine Schüler/in wurde angelegt (Ticket #72); Objekt `student`: Kennung der Person, ohne Kontext (weder Name noch Geburtsdatum). */
+    public const STUDENT_CREATED = 'student.created';
+
+    /** Der Name einer Schüler/in wurde überschrieben (Ticket #72); Objekt: Kennung, ohne Kontext (weder alter noch neuer Name). */
+    public const STUDENT_RENAMED = 'student.renamed';
+
+    /** Eine Schüler/in ohne je eine Mitgliedschaft wurde endgültig gelöscht (Ticket #72); Objekt: Kennung, ohne Kontext. */
+    public const STUDENT_DELETED = 'student.deleted';
+
     /** @param array<string,scalar>|null $context */
     public function record(Actor $actor, string $action, string $objectType, string $objectId, ?array $context = null): void
     {

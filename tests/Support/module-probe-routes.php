@@ -19,6 +19,10 @@ use TeacherOS\Modules\Classes\ClassLinkGuard;
 use TeacherOS\Modules\Classes\ClassLinkGuards;
 use TeacherOS\Modules\Classes\ClassRoutes;
 use TeacherOS\Modules\SchoolYears\SchoolYear;
+use TeacherOS\Modules\Students\StudentLinkGuard;
+use TeacherOS\Modules\Students\StudentLinkGuards;
+use TeacherOS\Modules\Students\StudentRoutes;
+use TeacherOS\Modules\Students\StudentsModule;
 use TeacherOS\Modules\SchoolSettings\SchoolLimits;
 use TeacherOS\Modules\SchoolYears\SchoolYearGuard;
 use TeacherOS\Modules\SchoolYears\SchoolYearGuards;
@@ -95,6 +99,25 @@ final class TestClassLinkGuard implements ClassLinkGuard
 }
 
 /**
+ * Test-Verknuepfung fuer den Erweiterungspunkt der Schueler/innen (Ticket #72), wie es spaeter die Mitgliedschaften tun: verknuepft ist,
+ * was in `test_student_links` steht (`HttpTestApp::linkStudent`).
+ */
+final class TestStudentLinkGuard implements StudentLinkGuard
+{
+    public function label(): string
+    {
+        return 'Testverknüpfung';
+    }
+
+    public function isLinked(string $studentId): bool
+    {
+        $stmt = DB::getInstance()->prepare('SELECT 1 FROM `test_student_links` WHERE `student_id` = :id');
+        $stmt->execute(['id' => $studentId]);
+        return $stmt->fetchColumn() !== false;
+    }
+}
+
+/**
  * Test-Verknuepfung fuer den Erweiterungspunkt der Faecher (Ticket #63), wie es spaeter die Fachgruppen tun: verknuepft ist,
  * was in `test_subject_links` steht (`HttpTestApp::linkSubject`).
  */
@@ -161,6 +184,7 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
     ClassRoutes::register($router, (new ClassesModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-classes');
     SubjectRoutes::register($router, (new SubjectsModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-subjects');
     TeachingGroupRoutes::register($router, (new TeachingGroupsModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-teaching-groups');
+    StudentRoutes::register($router, (new StudentsModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-students');
 
     // Lehrkraft-Zuordnung (Ticket #67): unter `observe` (Modulpruefung vor den Rechten) und, unter `core`, mit einer Uhr, deren
     // heutiger Tag der Test je Request in TEST_TODAY mitgibt ("Test mit festem Datum"; ohne Angabe die echte Uhr).
@@ -209,5 +233,6 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
     $points->get(ClassLinkGuards::class)->register(new TestClassLinkGuard());
     $points->get(SubjectLinkGuards::class)->register(new TestSubjectLinkGuard());
     $points->get(TeachingGroupLinkGuards::class)->register(new TestTeachingGroupLinkGuard());
+    $points->get(StudentLinkGuards::class)->register(new TestStudentLinkGuard());
     $points->get(TeachingGroupClassRemovalGuards::class)->register(new TestTeachingGroupClassRemovalGuard());
 };
