@@ -547,6 +547,30 @@ Zweites Ticket der Spec #19 (Glossar: Klassenmitgliedschaft, Klassenwechsel, Gü
 - Code: `src/Modules/ClassMemberships/`. Tests: `tests/ClassMemberships/` (HTTP, mit `/api/test/dated-class-memberships` und `TEST_TODAY`), Regeln in `tests/Shared/Assignments/AssignmentRulesTest.php`.
 - Web: Abschnitt „Mitglieder“ in der Detailansicht der Klasse (Liste zu einem Datum, „Mitglied hinzufügen“, „Beenden“, „Löschen“) und Abschnitt „Klassen“ im Detail der Schüler/in (Historie, „Klasse wechseln“, „Beenden“).
 
+## Fachgruppenmitgliedschaften und Sammelhinzufügen (Ticket #74)
+
+Drittes Ticket der Spec #19 (Glossar: Fachgruppenmitgliedschaft, Gültigkeitszeitraum; Grilling #19 Q5, Q8, Q11, Q15, Q16, Q17, Q19, Q20). Eine Schüler/in gehört für einen Gültigkeitszeitraum einer Fachgruppe an, mit denselben Historienregeln wie die Klassenmitgliedschaft (gemeinsamer Baustein `Shared\Assignments`, Art `TeachingGroupMembershipKind`). Kein neues Recht: Lesen mit `students.view`, Ändern mit `students.manage`; die Routen gehören zu `core` und laufen über `ModuleGate::route()` (Modulprüfung vor dem Recht).
+
+| Endpunkt | Recht | Body / Query | Antwort |
+|---|---|---|---|
+| `GET /api/teaching-group-memberships?teaching_group_id=…&on=JJJJ-MM-TT` | `students.view` | `on` optional, Standard heute | `200 {"on", "teaching_group_memberships": [...]}`: Mitglieder an dem Tag, nach Nachname, Vorname; `404 teaching_group_not_found` |
+| `GET /api/teaching-group-memberships?student_id=…` | `students.view` | – | `200 {"teaching_group_memberships": [...]}`: alle, die neueste zuerst; `404 student_not_found` |
+| `POST /api/teaching-group-memberships` | `students.manage` | `{teaching_group_id, student_id, starts_on?, ends_on?}` | `201 {"teaching_group_membership": {...}}` |
+| `POST /api/teaching-group-memberships/from-class` | `students.manage` | `{teaching_group_id, class_id, on?}` (Stichtag, leer = heute) | `201 {"on", "added": [...], "skipped": [{"student": {id, first_name, last_name}, "reason": "already_member"}]}` |
+| `POST /api/teaching-group-memberships/{id}/end` | `students.manage` | `{ends_on?}` (leer = heute) | `200 {"teaching_group_membership": {...}}` |
+| `POST /api/teaching-group-memberships/{id}/delete` | `students.manage` | – | `200 {"deleted": true, "id"}` |
+
+- **Ausgabe:** `{id, teaching_group_id, teaching_group: {id, name, archived, subject: {id, code, name}, school_year: {id, name}}, student: {id, first_name, last_name}, starts_on, ends_on, last_day, status}`.
+- **Anlegen:** in einer nicht archivierten Fachgruppe (`409 teaching_group_archived`); Zeitraum im Schuljahr der Fachgruppe, ohne Angabe ab Schuljahresbeginn mit offenem Ende, rückwirkender Beginn erlaubt. **Am ersten Tag** muss die Schüler/in einer der Klassen der Fachgruppe angehören (`409 student_not_in_teaching_group_class`); ein späterer Klassenwechsel beendet nichts. Mehrere Fachgruppen zugleich (auch desselben Fachs) sind erlaubt, dieselbe Fachgruppe nicht mit sich überschneidenden Zeiträumen (`409 teaching_group_membership_overlap`).
+- **Sammelhinzufügen** (`from-class`): alle, die am Stichtag der Klasse angehören, werden ab dem Stichtag mit offenem Ende Mitglied, in **einer** Transaktion. Die Klasse muss zur Fachgruppe gehören (`422 class_not_in_teaching_group`), der Stichtag im Schuljahr liegen (`422 validity_outside_school_year`). Wer ab dem Stichtag schon (oder künftig) Mitglied ist, wird übersprungen und unter `skipped` gemeldet; beide Listen nach Nachname.
+- **Sperren** (Snapshot-Isolation: alle vor dem ersten nicht sperrenden Lesen), überall in derselben Reihenfolge: Mitgliedschaft (Beenden, Löschen) → Fachgruppe exklusiv und Schuljahr gemeinsam → beim Sammelhinzufügen die Klassenmitgliedschaften der Klasse am Stichtag (gemeinsam) → Schüler/innen (nach Kennung). So laufen gleichzeitige Anfragen derselben Fachgruppe nacheinander, und das Entfernen einer Klasse (sperrt dieselbe Fachgruppe) sieht neue Mitglieder.
+- **Beenden und Löschen:** wie #73 (`AssignmentRules::ended`/`assertDeletable`); unbekannt `404 teaching_group_membership_not_found`.
+- **Guards:** `TeachingGroupMembershipsClassRemovalGuard` an `TeachingGroupClassRemovalGuards` (`409 teaching_group_class_has_members`, solange aktuelle oder künftige Mitglieder, letzter Tag ab heute, aus der Klasse kommen, gemessen an ihrer Klassenmitgliedschaft am ersten Tag); `TeachingGroupMembershipsLinkGuard` („Fachgruppenmitgliedschaft“, Fachgruppe nur archivieren, `409 teaching_group_linked`); `TeachingGroupMembershipsStudentLinkGuard` (`409 student_linked`); `AssignmentSchoolYearGuard` mit `TeachingGroupMembershipKind` (`409 school_year_has_teaching_group_memberships`, wie bei #73).
+- **Audit**, nur Kennungen und Tage: `teaching_group_membership.created` (Kontext `teaching_group_id`, `student_id`, `starts_on`, `ends_on`; beim Sammelhinzufügen ein Eintrag je Mitgliedschaft, zusätzlich `from_class_id`), `.ended`, `.deleted`.
+- **Speicherung:** Tabelle `teaching_group_memberships` (Migration 0028; Fremdschlüssel auf `teaching_groups` und `students` ohne Kaskade), gefahrlos wiederholbar.
+- Code: `src/Modules/TeachingGroupMemberships/`. Tests: `tests/TeachingGroupMemberships/` (HTTP, mit `/api/test/dated-teaching-group-memberships` und `TEST_TODAY`).
+- Web: Abschnitt „Mitglieder“ im Fachgruppen-Detail (Liste zu einem Datum, „Alle aus Klasse hinzufügen“, „Mitglied hinzufügen“, „Beenden“, „Löschen“) und Abschnitt „Fachgruppen“ im Detail der Schüler/in (nur lesen).
+
 ## Austritt, Rücknahme und Rückkehr (Ticket #75)
 
 Viertes Ticket der Spec #19 (Glossar: Austritt; Grilling #19 Q6, Q13, Q14, Q20, Q21). Ob eine Schüler/in _aktiv_ oder _ausgetreten_ ist, folgt **allein aus dem Datum** ihrer Austritte, ohne Job und ohne Umschalten von Hand. Recht `students.manage`, Routen unter `core` über `ModuleGate::route()` (Modulprüfung vor dem Recht).
