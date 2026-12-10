@@ -528,12 +528,13 @@ Zweites Ticket der Spec #19 (Glossar: Klassenmitgliedschaft, Klassenwechsel, Gü
 
 | Endpunkt | Recht | Body / Query | Antwort |
 |---|---|---|---|
-| `GET /api/class-memberships?class_id=…&on=JJJJ-MM-TT` | `students.view` | `on` optional, Standard heute | `200 {"on", "class_memberships": [...]}`: Mitglieder der Klasse an dem Tag, nach Nachname, Vorname; `404 class_not_found` |
+| `GET /api/class-memberships?class_id=…&on=JJJJ-MM-TT` | `students.view` | `on` optional, Standard heute | `200 {"on", "class_memberships": [...], "upcoming": [...]}`: Mitglieder der Klasse an dem Tag, nach Nachname, Vorname; dazu die erst danach beginnenden, nach Beginn (Review #73); `404 class_not_found` |
 | `GET /api/class-memberships?student_id=…` | `students.view` | – | `200 {"class_memberships": [...]}`: alle Mitgliedschaften, die neueste zuerst; `404 student_not_found` |
 | `POST /api/class-memberships` | `students.manage` | `{class_id, student_id, starts_on?, ends_on?}` | `201 {"class_membership": {...}}` |
 | `POST /api/class-memberships/{id}/end` | `students.manage` | `{ends_on?}` (leer = heute) | `200 {"class_membership": {...}}` |
 | `POST /api/class-memberships/{id}/delete` | `students.manage` | – | `200 {"deleted": true, "id"}` |
 | `POST /api/class-memberships/{id}/change` | `students.manage` | `{class_id, changes_on}` | `201 {"ended": {...}, "class_membership": {...}}`: Klassenwechsel |
+| `GET /api/class-memberships/{id}/change-targets` | `students.manage` | – | `200 {"classes": [...]}`: die nicht archivierten anderen Klassen im Schuljahr der Mitgliedschaft, Form wie `GET /api/classes/selectable`, aber ohne `classes.view` (Review #73); `404 class_membership_not_found` |
 
 - **Ausgabe:** `{id, class_id, class: {id, grade_level, name, archived, school_year: {id, name}}, student: {id, first_name, last_name}, starts_on, ends_on, last_day, status}`; Tageszählung und Status (`upcoming`, `running`, `ended`) wie bei #67.
 - **Anlegen:** in einer nicht archivierten Klasse (`409 class_archived`); der Zeitraum liegt im Schuljahr der Klasse (`422 validity_outside_school_year`/`invalid_validity`), ohne Angabe ab Schuljahresbeginn mit offenem Ende; rückwirkender Beginn ist erlaubt.

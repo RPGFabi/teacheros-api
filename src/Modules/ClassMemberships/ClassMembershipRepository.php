@@ -45,6 +45,21 @@ final class ClassMembershipRepository
     }
 
     /**
+     * Die Mitgliedschaften einer Klasse, die erst nach dem Tag $day beginnen, nach Beginn, dann Nachname und Vorname.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function upcomingIn(string $classId, string $day): array
+    {
+        $stmt = DB::getInstance()->prepare(
+            'SELECT ' . self::COLUMNS . self::FROM . ' WHERE m.`class_id` = :class AND m.`valid_from` > :day
+             ORDER BY m.`valid_from`, p.`last_name`, p.`first_name`, m.`id`'
+        );
+        $stmt->execute(['class' => $classId, 'day' => $day]);
+        return $stmt->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /**
      * Alle Mitgliedschaften einer Schueler/in, die neueste zuerst.
      *
      * @return list<array<string,mixed>>

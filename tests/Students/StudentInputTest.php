@@ -120,4 +120,12 @@ final class StudentInputTest extends TestCase
         $this->assertNotSame(StudentName::fromInput('Anna', 'Müller')->key(), StudentName::fromInput('Anna', 'Mueller')->key());
         $this->assertNotSame(StudentName::fromInput('Anna Maria', 'Müller')->key(), StudentName::fromInput('Anna', 'Maria Müller')->key());
     }
+
+    public function testDerNameSchluesselWirdNieLaengerAlsDieSpalte(): void
+    {
+        // "İ" wird mit mb_strtolower zu zwei Zeichen ("i" + Kombinationspunkt); persons.name_key ist varchar(121).
+        $key = StudentName::fromInput(str_repeat('İ', StudentName::MAX_LENGTH), str_repeat('İ', StudentName::MAX_LENGTH))->key();
+
+        $this->assertSame(2 * StudentName::MAX_LENGTH + 1, mb_strlen($key));
+    }
 }

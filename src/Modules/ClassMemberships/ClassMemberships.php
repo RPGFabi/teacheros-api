@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TeacherOS\Modules\ClassMemberships;
 
+use TeacherOS\Modules\Classes\Classes;
+use TeacherOS\Modules\Classes\SchoolClass;
 use TeacherOS\Modules\SchoolYears\SchoolYear;
 use TeacherOS\Modules\SchoolYears\SchoolYears;
 use TeacherOS\Modules\Students\StudentRepository;
@@ -45,6 +47,7 @@ final class ClassMemberships
         private readonly SchoolYears $schoolYears = new SchoolYears(),
         private readonly AuditLog $audit = new AuditLog(),
         private readonly AssignmentRules $rules = new AssignmentRules(new SystemClock()),
+        private readonly Classes $classes = new Classes(),
     ) {
         $this->kind = ClassMembershipKind::get();
         $this->assignments = $assignments ?? new AssignmentRepository($this->kind);
@@ -66,6 +69,32 @@ final class ClassMemberships
     {
         $this->assignments->parent($classId) ?? throw $this->kind->parentNotFound();
         return $this->present($this->repository->membersOn($classId, $day));
+    }
+
+    /**
+     * Die Mitgliedschaften der Klasse, die erst nach dem Tag $day beginnen (die Liste zum Datum zeigt sie noch nicht), nach Beginn.
+     *
+     * @return list<ClassMembershipView>
+     * @throws CodedException `class_not_found` (404)
+     */
+    public function upcomingIn(string $classId, string $day): array
+    {
+        $this->assignments->parent($classId) ?? throw $this->kind->parentNotFound();
+        return $this->present($this->repository->upcomingIn($classId, $day));
+    }
+
+    /**
+     * Die Klassen, in die die Schueler/in der Mitgliedschaft $id wechseln kann: die nicht archivierten Klassen desselben
+     * Schuljahres ohne die bisherige. Gehoert zum Klassenwechsel und braucht deshalb nur dessen Recht, nicht `classes.view`.
+     *
+     * @return list<SchoolClass>
+     * @throws CodedException `class_membership_not_found` (404)
+     */
+    public function changeTargets(string $id): array
+    {
+        $row = $this->assignments->find($id) ?? throw $this->kind->notFound();
+        $class = $this->assignments->parent($row['parent_id']) ?? throw new \LogicException('Die Klasse der Mitgliedschaft fehlt.');
+        return array_values(array_filter($this->classes->selectable($class['school_year_id']), static fn (SchoolClass $c): bool => $c->id !== $row['parent_id']));
     }
 
     /**
