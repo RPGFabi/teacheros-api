@@ -238,6 +238,16 @@ Jedes Konto beendet seine eigenen Sitzungen, auch die aktuelle, ohne besonderes 
 - Die Lesesicht (GET und die Antworten der Schreibwege) enthält `roles`, `permissions`, `role_actions` und `permission_actions` nur, wenn der Akteur mindestens eines der drei Verwaltungsrechte hat (oder der Betreiber ist); sonst nur `account` und `account_actions`. Die Web-Detailansicht blendet die Abschnitte Rollen, Effektive Rechte und Einzelrechte dann aus.
 - Tests: `tests/Accounts/AccountDeactivationTest.php` (Abschnitt „Rechte der Lesesicht und der Schreibwege“).
 
+## Rechteverwaltung aufgeräumt (Ticket #37)
+
+Umbau ohne fachliche Änderung; API-Vertrag und Routen bleiben gleich.
+
+- **Ein Einstiegspunkt (ADR 0002 B4):** `AccessAdministration` ist eine Fassade über interne Teile in `Shared\Security\Administration`: `RoleMaintenance` (Rollen anlegen, bearbeiten, löschen), `RoleAssignments` (Zuweisung, P3), `PermissionOverrides` (Einzelrechte), `AccountActions` (Aktionen am Konto) und `AdministrationTransaction` (Transaktion, Rollensperre). Die Teile sind `@internal`; `AccessAdministrationEntryPointTest` prüft, dass nur die Fassade sie benutzt und die schreibenden Aufrufe des Rechte-Pakets nur dort stehen.
+- **Eigene Typen:** `RoleAssignmentAction` (assign/revoke), `PermissionOverrideAction` (grant/withdraw/clear), `OverrideMode` (added/removed), `RoleManagementAction` (edit/delete/set_mfa); Schutzstufen nur über `RoleProtection` (`allowsEditing()`, `isCustom()`). Rollen-Datensätze sind `Role` (`toArray()` ist das JSON von `GET /api/roles`). `ActionOutcome::of()` baut `{allowed, code, reason}` für alle Lesesichten.
+- **Sperrzustand:** `Account::$lockState` (`AccountLockState`) bündelt `sessions_valid_after`, `inactive_since`, `inactive_reason` und die offenen Aufrufe („Abgleich offen“).
+- **Neue Kontoaktion an einer Stelle:** `AccountAction` beschreibt Route (`path()`), Recht, Regeln (`refusal()`), wann die Lesesicht sie anbietet (`isOffered()`) und den Audit-Eintrag; `AppBootstrap` registriert die Routen in einer Schleife, ausgeführt wird über `AccessAdministration::performAccountAction()`. Dazu kommt der Ablauf in `Administration\AccountActions` und im Web ein Eintrag in `accounts/accountActions.ts` (`ACCOUNT_ACTION_SPECS`). Einzelrecht-Routen entstehen ebenso aus `PermissionOverrideAction`.
+- **Web:** Die Rechte des Betrachters laufen als `AccountViewerRights` (`accounts/viewerRights.ts`) von `App` über `AccountsPage` ins Kontodetail. Die Konten-Seite besteht aus `InvitationForm`, `InvitationCardPanel` und `AccountList`; Aktionen und Modi sind `as const`-Listen mit abgeleiteten Typen (`accounts/access.ts`, `roles/roles.ts`).
+
 ## Schuljahre (Ticket #54)
 
 Erstes Stammdaten-Ticket (Spec #17; Glossar: Schuljahr). Führt die Rechtegruppe „Stammdaten“ ein: `school_years.view` („Schuljahre ansehen“) und `school_years.manage` („Schuljahre verwalten“). Die Standardrollen haben sie nicht voreingestellt, Schuladmin hat sie über die Wildcard. Die Routen gehören zu `core` und laufen über `ModuleGate::route()` (Anmeldung, Modulprüfung, dann Recht); `manage` schließt `view` nicht ein.

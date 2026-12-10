@@ -290,10 +290,12 @@ final class AccountRepository
                 (bool) $row['mfa_required'],
                 $row['email'],
                 $row['login_name'],
-                $row['sessions_valid_after_ts'] === null ? null : (int) $row['sessions_valid_after_ts'],
-                $row['inactive_since_ts'] === null ? null : (int) $row['inactive_since_ts'],
-                $row['inactive_reason'] === null ? null : InactiveReason::tryFrom($row['inactive_reason']),
-                $this->openCallsOf($row['public_user_id']),
+                new AccountLockState(
+                    $row['sessions_valid_after_ts'] === null ? null : (int) $row['sessions_valid_after_ts'],
+                    $row['inactive_since_ts'] === null ? null : (int) $row['inactive_since_ts'],
+                    $row['inactive_reason'] === null ? null : InactiveReason::tryFrom($row['inactive_reason']),
+                    $this->openCallsOf($row['public_user_id']),
+                ),
             );
     }
 }

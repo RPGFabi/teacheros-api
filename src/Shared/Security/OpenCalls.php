@@ -150,7 +150,7 @@ final class OpenCalls
                 $handlers[$handler->operation()] = $handler;
             }
             $open = array_values(array_filter(
-                $this->ordered($account->openCalls),
+                $this->ordered($account->lockState->openCalls),
                 static fn (OpenCall $call) => isset($handlers[$call->operation]) && (!$tokenBlockingOnly || $handlers[$call->operation] instanceof TokenBlockingCall),
             ));
             $blocking = count(array_filter($open, static fn (OpenCall $call) => !$handlers[$call->operation]->isObsolete($account)));

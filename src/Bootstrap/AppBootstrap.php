@@ -24,8 +24,10 @@ use TeacherOS\Modules\TeacherAssignments\TeacherAssignmentsModule;
 use TeacherOS\Modules\TeachingGroups\TeachingGroupsModule;
 use TeacherOS\Shared\Extension\ExtensionPoints;
 use TeacherOS\Shared\Modules\ModuleEntitlements;
+use TeacherOS\Shared\Security\AccountAction;
 use TeacherOS\Shared\Security\AuthenticationMiddleware;
 use TeacherOS\Shared\Security\PermissionCatalog;
+use TeacherOS\Shared\Security\PermissionOverrideAction;
 use TeacherOS\Shared\Security\RequirePermission;
 
 final class AppBootstrap
@@ -85,24 +87,22 @@ final class AppBootstrap
         $router->post('/api/roles/:id/update', [RolesController::class, 'update'], $manager);
         $router->post('/api/roles/:id/delete', [RolesController::class, 'delete'], $manager);
 
-        // Konto deaktivieren (Ticket #41) und den Abgleich mit dem Anmeldedienst wiederholen (Ticket #42). Reaktivieren (Ticket #43).
-        // Die Antworten sind die Lesesicht des Kontos: darum zusaetzlich accounts.view (Review #12).
-        $deactivator = [...$authenticated, RequirePermission::for(PermissionCatalog::ACCOUNTS_DEACTIVATE), RequirePermission::for(PermissionCatalog::ACCOUNTS_VIEW)];
-        $router->post('/api/accounts/:id/deactivate', [AccountAccessController::class, 'deactivate'], $deactivator);
-        // "Abgleich wiederholen" (Ticket #47): eines der Konto-Rechte genuegt, wie bei den Aufrufen, die es nachholt.
-        $resyncer = [...$authenticated, RequirePermission::forAny(PermissionCatalog::ACCOUNT_ACTION_RIGHTS), RequirePermission::for(PermissionCatalog::ACCOUNTS_VIEW)];
-        $router->post('/api/accounts/:id/resync-login', [AccountAccessController::class, 'resyncLogin'], $resyncer);
-        $router->post('/api/accounts/:id/reactivate', [AccountAccessController::class, 'reactivate'], $deactivator);
-        // Sitzungswiderruf durch die Verwaltung (Ticket #48): eigenes Recht, dazu accounts.view wegen der Lesesicht als Antwort.
-        $router->post('/api/accounts/:id/revoke-sessions', [AccountAccessController::class, 'revokeSessions'], [...$authenticated, RequirePermission::for(PermissionCatalog::ACCOUNTS_REVOKE_SESSIONS), RequirePermission::for(PermissionCatalog::ACCOUNTS_VIEW)]);
-        // TOTP-Zuruecksetzung durch die Verwaltung (Ticket #49): eigenes Recht, dazu accounts.view wegen der Lesesicht als Antwort.
-        $router->post('/api/accounts/:id/reset-totp', [AccountAccessController::class, 'resetTotp'], [...$authenticated, RequirePermission::for(PermissionCatalog::ACCOUNTS_RESET_MFA), RequirePermission::for(PermissionCatalog::ACCOUNTS_VIEW)]);
+        // Aktionen am Konto (Tickets #41 bis #43, #47 bis #49), je aus AccountAction: Pfad, Recht (beim Abgleich eines der
+        // Konto-Rechte). Die Antworten sind die Lesesicht des Kontos: darum zusaetzlich accounts.view (Review #12).
+        foreach (AccountAction::cases() as $action) {
+            $right = $action->right();
+            $router->post("/api/accounts/:id/{$action->path()}", AccountAccessController::accountAction($action), [
+                ...$authenticated,
+                $right === null ? RequirePermission::forAny(PermissionCatalog::ACCOUNT_ACTION_RIGHTS) : RequirePermission::for($right),
+                RequirePermission::for(PermissionCatalog::ACCOUNTS_VIEW),
+            ]);
+        }
 
-        // Einzelrechte (Ticket #36): gewaehren, entziehen, zuruecksetzen, je Recht einzeln.
+        // Einzelrechte (Ticket #36): gewaehren, entziehen, zuruecksetzen, je Recht einzeln (PermissionOverrideAction).
         $permissionAssigner = [...$authenticated, RequirePermission::for(PermissionCatalog::PERMISSIONS_ASSIGN)];
-        $router->post('/api/accounts/:id/permissions/grant', [AccountAccessController::class, 'grantPermission'], $permissionAssigner);
-        $router->post('/api/accounts/:id/permissions/withdraw', [AccountAccessController::class, 'withdrawPermission'], $permissionAssigner);
-        $router->post('/api/accounts/:id/permissions/clear', [AccountAccessController::class, 'clearPermission'], $permissionAssigner);
+        foreach (PermissionOverrideAction::cases() as $action) {
+            $router->post("/api/accounts/:id/permissions/{$action->value}", AccountAccessController::permissionOverride($action), $permissionAssigner);
+        }
 
         // Alle bisherigen Routen gehoeren zu `core` (immer aktiv). Routen eines Fachmoduls bauen ihre Middleware mit
         // ModuleGate::route(): Anmeldung, dann Modulfreigabe, dann Rechte (ADR 0002 B5, Ticket #13).
