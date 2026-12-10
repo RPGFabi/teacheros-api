@@ -221,6 +221,14 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
         '/api/test/dated-class-memberships',
     );
 
+    // Schueler/innen mit Austritt und Rueckkehr (Ticket #75): unter `core` mit der Test-Uhr (TEST_TODAY).
+    StudentRoutes::register(
+        $router,
+        (new StudentsModule())->controller($points, is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
+        ModuleCatalog::CORE,
+        '/api/test/dated-students',
+    );
+
     // Fachgruppenmitgliedschaften (Ticket #74): unter `observe` und, unter `core`, mit der Test-Uhr (TEST_TODAY).
     TeachingGroupMembershipRoutes::register($router, (new TeachingGroupMembershipsModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-teaching-group-memberships');
     TeachingGroupMembershipRoutes::register(

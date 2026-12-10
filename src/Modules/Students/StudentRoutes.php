@@ -11,7 +11,7 @@ use TeacherOS\Shared\Security\PermissionCatalog;
 use TeacherOS\Shared\Security\RequirePermission;
 
 /**
- * Routen der Schueler/innen (Ticket #72): Anmeldung, Modulpruefung (`core`), dann das Recht, in dieser Reihenfolge
+ * Routen der Schueler/innen (Ticket #72; Austritt, Ruecknahme und Rueckkehr: #75): Anmeldung, Modulpruefung (`core`), dann das Recht, in dieser Reihenfolge
  * ({@see ModuleGate::route()}). Modul und Pfad sind nur fuer Tests austauschbar (tests/Support/module-probe-routes.php).
  * Nur GET/POST, weil der CORS-Standard nur diese zulaesst.
  */
@@ -26,5 +26,8 @@ final class StudentRoutes
         $router->post($path, [$controller, 'create'], $manage);
         $router->post($path . '/:id/update', [$controller, 'update'], $manage);
         $router->post($path . '/:id/delete', [$controller, 'delete'], $manage);
+        $router->post($path . '/:id/leave', [$controller, 'leave'], $manage);
+        $router->post($path . '/:id/withdraw-leave', [$controller, 'withdrawLeave'], $manage);
+        $router->post($path . '/:id/return', [$controller, 'return'], $manage);
     }
 }

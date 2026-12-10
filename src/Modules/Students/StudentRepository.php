@@ -13,42 +13,46 @@ final class StudentRepository
 
     /**
      * Eine Seite der Schueler/innen nach Nachname, dann Vorname; jeder Suchbegriff muss in Vor- oder Nachname vorkommen
-     * (Teilstring, ohne Ruecksicht auf Gross-/Kleinschreibung).
+     * (Teilstring, ohne Ruecksicht auf Gross-/Kleinschreibung). $status (`active`, `left` oder null fuer alle) gilt am Tag $today.
      *
      * @param list<string> $terms
      * @return list<Student>
      */
-    public function page(array $terms, int $limit, int $offset): array
+    public function page(array $terms, ?string $status, string $today, int $limit, int $offset): array
     {
-        [$where, $params] = self::search($terms);
+        [$where, $params] = self::filter($terms, $status, $today);
         $stmt = DB::getInstance()->prepare(
-            'SELECT ' . self::COLUMNS . ' FROM `students` s JOIN `persons` p ON p.`id` = s.`person_id`' . $where
+            'SELECT ' . self::COLUMNS . ', ' . StudentLeaveRepository::leftOnSql() . ' AS `left_today` FROM `students` s JOIN `persons` p ON p.`id` = s.`person_id`' . $where
             . ' ORDER BY p.`last_name`, p.`first_name`, p.`id` LIMIT ' . $limit . ' OFFSET ' . $offset
         );
-        $stmt->execute($params);
+        $stmt->execute([$today, $today, ...$params]);
         return array_map(self::row(...), $stmt->fetchAll(\PDO::FETCH_ASSOC));
     }
 
     /** @param list<string> $terms */
-    public function count(array $terms): int
+    public function count(array $terms, ?string $status, string $today): int
     {
-        [$where, $params] = self::search($terms);
+        [$where, $params] = self::filter($terms, $status, $today);
         $stmt = DB::getInstance()->prepare('SELECT COUNT(*) FROM `students` s JOIN `persons` p ON p.`id` = s.`person_id`' . $where);
         $stmt->execute($params);
         return (int) $stmt->fetchColumn();
     }
 
-    public function find(string $id): ?Student
+    /** Die Schueler/in mit ihrem Status am Tag $today. */
+    public function find(string $id, string $today): ?Student
     {
-        $stmt = DB::getInstance()->prepare('SELECT ' . self::COLUMNS . ' FROM `students` s JOIN `persons` p ON p.`id` = s.`person_id` WHERE s.`person_id` = :id');
-        $stmt->execute(['id' => $id]);
+        $stmt = DB::getInstance()->prepare(
+            'SELECT ' . self::COLUMNS . ', ' . StudentLeaveRepository::leftOnSql() . ' AS `left_today` FROM `students` s JOIN `persons` p ON p.`id` = s.`person_id` WHERE s.`person_id` = ?'
+        );
+        $stmt->execute([$today, $today, $id]);
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
         return $row === false ? null : self::row($row);
     }
 
     /**
      * Wie {@see self::find()}, aber fuer die Dauer der laufenden Transaktion gesperrt: zuerst die Person, dann die Schuelerschaft,
-     * beides sperrend gelesen (nicht sperrendes Lesen legt vorher den Snapshot an, siehe `Classes::lockSelectable`).
+     * beides sperrend gelesen (nicht sperrendes Lesen legt vorher den Snapshot an, siehe `Classes::lockSelectable`). Ohne Status:
+     * wer ihn braucht, liest danach die Austritte.
      */
     public function lock(string $id): ?Student
     {
@@ -105,13 +109,10 @@ final class StudentRepository
 
     /**
      * @param list<string> $terms
-     * @return array{0:string,1:list<string>} WHERE-Klausel (leer ohne Begriffe) und ihre Parameter
+     * @return array{0:string,1:list<string>} WHERE-Klausel (leer ohne Bedingung) und ihre Parameter (positionell)
      */
-    private static function search(array $terms): array
+    private static function filter(array $terms, ?string $status, string $today): array
     {
-        if ($terms === []) {
-            return ['', []];
-        }
         $conditions = [];
         $params = [];
         foreach ($terms as $term) {
@@ -119,12 +120,17 @@ final class StudentRepository
             $like = '%' . strtr($term, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']) . '%';
             array_push($params, $like, $like);
         }
-        return [' WHERE ' . implode(' AND ', $conditions), $params];
+        if ($status !== null) {
+            $conditions[] = ($status === StudentLeaveRules::STATUS_LEFT ? '' : 'NOT ') . StudentLeaveRepository::leftOnSql();
+            array_push($params, $today, $today);
+        }
+        return [$conditions === [] ? '' : ' WHERE ' . implode(' AND ', $conditions), $params];
     }
 
     /** @param array<string,mixed> $r */
     private static function row(array $r): Student
     {
-        return new Student($r['id'], $r['first_name'], $r['last_name'], $r['birth_date']);
+        $status = (int) ($r['left_today'] ?? 0) === 1 ? StudentLeaveRules::STATUS_LEFT : StudentLeaveRules::STATUS_ACTIVE;
+        return new Student($r['id'], $r['first_name'], $r['last_name'], $r['birth_date'], $status);
     }
 }
