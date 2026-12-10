@@ -11,6 +11,8 @@ final class MysqlError
     public const DUPLICATE_ENTRY = 1062;
     /** Eine Zeile soll geloescht werden, auf die andere Zeilen noch per Fremdschluessel verweisen (ER_ROW_IS_REFERENCED_2). */
     public const ROW_IS_REFERENCED = 1451;
+    /** InnoDB hat die Transaktion als Opfer eines Deadlocks zurueckgerollt (ER_LOCK_DEADLOCK); sie darf von vorn wiederholt werden. */
+    public const DEADLOCK = 1213;
     /** Eine Zeile verweist per Fremdschluessel auf eine Zeile, die es nicht (mehr) gibt (ER_NO_REFERENCED_ROW_2). */
     public const NO_REFERENCED_ROW = 1452;
 

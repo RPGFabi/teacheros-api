@@ -19,7 +19,8 @@ use TeacherOS\Shared\Extension\ExtensionPoints;
  * Anmeldung der Klassenmitgliedschaften (Ticket #73) an einer Stelle: die Routen, der Einwand gegen das Aendern eines Schuljahres,
  * aus dem Mitgliedschaften herausfielen oder dessen neues Ende gegoltene Tage kuerzte ({@see AssignmentSchoolYearGuard}), und die
  * Verknuepfungen "Klasse mit Mitgliedern" ({@see ClassMembershipsClassLinkGuard}, nur archivieren) und "Schueler/in mit
- * Mitgliedschaft" ({@see ClassMembershipsStudentLinkGuard}, nicht loeschen). Ein Schuljahr mit Mitgliedschaften hat Klassen und
+ * Mitgliedschaft" ({@see ClassMembershipsStudentLinkGuard}, nicht loeschen). Eigener Erweiterungspunkt: {@see ClassMembershipChangeGuards}
+ * (Einwand gegen Beenden, Loeschen und Wechsel, z. B. der Fachgruppenmitgliedschaften). Ein Schuljahr mit Mitgliedschaften hat Klassen und
  * laesst sich deshalb schon nicht loeschen (`ClassesSchoolYearGuard`).
  */
 final class ClassMembershipsModule implements ModuleRegistration
@@ -35,6 +36,6 @@ final class ClassMembershipsModule implements ModuleRegistration
     /** Der Controller mit dem Dienst dieser Anwendung; auch fuer die Probe-Routen der Tests, dort mit fester Uhr. */
     public function controller(ExtensionPoints $points, Clock $clock = new SystemClock()): ClassMembershipsController
     {
-        return new ClassMembershipsController(new ClassMemberships(rules: new AssignmentRules($clock)));
+        return new ClassMembershipsController(new ClassMemberships(rules: new AssignmentRules($clock), changeGuards: $points->get(ClassMembershipChangeGuards::class)));
     }
 }

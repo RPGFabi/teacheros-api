@@ -18,6 +18,7 @@ use TeacherOS\Shared\Security\AuthenticationMiddleware;
  * - `GET ?class_id=…&on=JJJJ-MM-TT`: Mitglieder der Klasse an dem Tag (ohne `on` heute) und, getrennt, die erst danach beginnenden
  *   (`upcoming`)
  * - `GET ?student_id=…`: alle Klassenmitgliedschaften der Schueler/in, die neueste zuerst
+ * - beide Parameter zugleich: `400 invalid_request`
  */
 final class ClassMembershipsController
 {
@@ -29,7 +30,11 @@ final class ClassMembershipsController
     {
         $classId = $request->getQuery('class_id');
         $studentId = $request->getQuery('student_id');
-        if (is_string($studentId) && $studentId !== '' && $classId === null) {
+        if ($classId !== null && $studentId !== null) {
+            throw new CodedException('invalid_request', 400, 'Bitte entweder die Klasse (class_id) oder die Schüler/in (student_id) angeben, nicht beide.');
+        }
+        if ($studentId !== null) {
+            $studentId = self::string($studentId, 'die Schüler/in (student_id)');
             $response->json(['class_memberships' => self::arrays($this->memberships->ofStudent($studentId))]);
             return;
         }
