@@ -20,6 +20,12 @@ abstract class LinkGuardRegistry extends GuardRegistry
     /** Das Objekt mit Artikel am Satzanfang, z. B. "Die Klasse". */
     abstract protected function subject(): string;
 
+    /** Der Hinweis hinter der Ablehnung; Standard: archivieren. Objekte ohne Archivierung (Schüler/in) überschreiben ihn. */
+    protected function advice(): string
+    {
+        return 'Bitte stattdessen archivieren.';
+    }
+
     /**
      * Bezeichnungen aller Verknuepfungen, die am Objekt haengen; leer, wenn es nirgends verknuepft ist.
      *
@@ -41,7 +47,7 @@ abstract class LinkGuardRegistry extends GuardRegistry
     {
         $links = $this->linksOf($id);
         if ($links !== []) {
-            throw new CodedException($this->errorCode(), 409, $this->subject() . ' ist verknüpft (' . implode(', ', $links) . ') und kann nicht gelöscht werden. Bitte stattdessen archivieren.');
+            throw new CodedException($this->errorCode(), 409, $this->subject() . ' ist verknüpft (' . implode(', ', $links) . ') und kann nicht gelöscht werden. ' . $this->advice());
         }
     }
 }

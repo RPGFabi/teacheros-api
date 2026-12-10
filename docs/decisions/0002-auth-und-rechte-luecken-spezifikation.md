@@ -318,6 +318,13 @@ Alle drei müssen zustimmen. Policies lesen nur Zuordnungen, die zum Zeitpunkt `
 - Eine Vertretungslehrkraft sieht nur ihre Stunde und nicht das Notenbuch (17.14 Nr. 4).
 - Ein abgelaufenes Elternrecht führt zu 403.
 
+**Nachtrag (Ticket #20, Unterrichtszugang):** Erste Umsetzung für Klassenleitung und Lehrkraft-Zuordnung.
+- **Zwei Zugänge:** Die Verwaltungs-Endpunkte der Stammdaten (`classes.view`, `teaching_groups.view`, `students.view` usw.) bleiben schulweit und ohne Policy; sie sind Rechte der Verwaltung („getrennt geregelt“). Für Lehrkräfte gibt es eigene, nur lesende Endpunkte unter `/api/teaching` mit dem Recht `teaching.view`, auf denen die Policy **immer** gilt. So bleibt „Wildcard hebt eine Ablehnung nicht auf“ ohne Ausnahme: Auch wer `*` hat, sieht dort nur die eigenen Zuordnungen.
+- **Form:** `AccessPolicy::allows(string $accountId, string $action, ResourceRef $resource, string $day)` statt `CurrentUser`/`DateTimeImmutable`: Nutzer ist das Konto (`public_user_id`), Zeitpunkt der Schultag, weil Zuordnungen tageweise gelten. Dazu `allowedIds($accountId, $action, $resourceType, $day)`, weil Listen filtern statt jedes Objekt einzeln zu prüfen.
+- **Zeitpunkt:** der heutige Tag der Schule. Eine künftige Zuordnung gibt nichts frei, nach ihrem Ende ist der Zugriff ab dem Folgetag weg, ein offenes Ende endet mit dem Schuljahr. Mitglieder gibt es nur am heutigen Tag (keine Historie, Source of Truth 17.6).
+- **Ablehnung:** `404` mit dem üblichen `*_not_found` statt `403`, damit nicht erkennbar ist, ob es das Objekt gibt. Das Recht selbst fehlt weiter mit `403 forbidden`.
+- **Reichweite:** Eine Lehrkraft-Zuordnung gibt die Fachgruppe und ihre heutigen Mitglieder frei (die Klassen der Fachgruppe nur als Bezeichnung), eine Klassenleitung die Klasse und ihre heutigen Mitglieder, nicht deren Fachgruppen. Vertretung und Elternrecht folgen mit ihren Modulen.
+
 ### B7 – ICE-Sperre (P5, sicherheitskritisch)
 
 Private ICE-Rohdaten sind **ausschließlich** über ein `IceObservationRepository` erreichbar. Jede Abfrage enthält zwingend die Bedingung `author_account_id = :current_account`, ohne Parameter, der sie abschaltet.

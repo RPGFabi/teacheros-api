@@ -14,11 +14,21 @@ use TeacherOS\Bootstrap\ApiRouter;
 use TeacherOS\Modules\ClassLeaders\ClassLeaderKind;
 use TeacherOS\Modules\ClassLeaders\ClassLeaderRoutes;
 use TeacherOS\Modules\ClassLeaders\ClassLeadersModule;
+use TeacherOS\Modules\ClassMemberships\ClassMembershipKind;
+use TeacherOS\Modules\ClassMemberships\ClassMembershipRoutes;
+use TeacherOS\Modules\ClassMemberships\ClassMembershipsModule;
+use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipKind;
+use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipRoutes;
+use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipsModule;
 use TeacherOS\Modules\Classes\ClassesModule;
 use TeacherOS\Modules\Classes\ClassLinkGuard;
 use TeacherOS\Modules\Classes\ClassLinkGuards;
 use TeacherOS\Modules\Classes\ClassRoutes;
 use TeacherOS\Modules\SchoolYears\SchoolYear;
+use TeacherOS\Modules\Students\StudentLinkGuard;
+use TeacherOS\Modules\Students\StudentLinkGuards;
+use TeacherOS\Modules\Students\StudentRoutes;
+use TeacherOS\Modules\Students\StudentsModule;
 use TeacherOS\Modules\SchoolSettings\SchoolLimits;
 use TeacherOS\Modules\SchoolYears\SchoolYearGuard;
 use TeacherOS\Modules\SchoolYears\SchoolYearGuards;
@@ -47,6 +57,8 @@ use TeacherOS\Shared\Clock\FixedClock;
 use TeacherOS\Shared\Extension\ExtensionPoints;
 use TeacherOS\Shared\Modules\ModuleCatalog;
 use TeacherOS\Shared\Modules\ModuleGate;
+use TeacherOS\Modules\Teaching\TeachingModule;
+use TeacherOS\Modules\Teaching\TeachingRoutes;
 use TeacherOS\Shared\Security\PermissionCatalog;
 use TeacherOS\Shared\Security\RequirePermission;
 
@@ -90,6 +102,25 @@ final class TestClassLinkGuard implements ClassLinkGuard
     {
         $stmt = DB::getInstance()->prepare('SELECT 1 FROM `test_class_links` WHERE `class_id` = :id');
         $stmt->execute(['id' => $classId]);
+        return $stmt->fetchColumn() !== false;
+    }
+}
+
+/**
+ * Test-Verknuepfung fuer den Erweiterungspunkt der Schueler/innen (Ticket #72), wie es spaeter die Mitgliedschaften tun: verknuepft ist,
+ * was in `test_student_links` steht (`HttpTestApp::linkStudent`).
+ */
+final class TestStudentLinkGuard implements StudentLinkGuard
+{
+    public function label(): string
+    {
+        return 'Testverknüpfung';
+    }
+
+    public function isLinked(string $studentId): bool
+    {
+        $stmt = DB::getInstance()->prepare('SELECT 1 FROM `test_student_links` WHERE `student_id` = :id');
+        $stmt->execute(['id' => $studentId]);
         return $stmt->fetchColumn() !== false;
     }
 }
@@ -161,6 +192,7 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
     ClassRoutes::register($router, (new ClassesModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-classes');
     SubjectRoutes::register($router, (new SubjectsModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-subjects');
     TeachingGroupRoutes::register($router, (new TeachingGroupsModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-teaching-groups');
+    StudentRoutes::register($router, (new StudentsModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-students');
 
     // Lehrkraft-Zuordnung (Ticket #67): unter `observe` (Modulpruefung vor den Rechten) und, unter `core`, mit einer Uhr, deren
     // heutiger Tag der Test je Request in TEST_TODAY mitgibt ("Test mit festem Datum"; ohne Angabe die echte Uhr).
@@ -182,12 +214,49 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
         '/api/test/dated-class-leaders',
     );
 
+    // Klassenmitgliedschaften (Ticket #73): unter `observe` und, unter `core`, mit der Test-Uhr (TEST_TODAY).
+    ClassMembershipRoutes::register($router, (new ClassMembershipsModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-class-memberships');
+    ClassMembershipRoutes::register(
+        $router,
+        (new ClassMembershipsModule())->controller($points, is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
+        ModuleCatalog::CORE,
+        '/api/test/dated-class-memberships',
+    );
+
+    // Schueler/innen mit Austritt und Rueckkehr (Ticket #75): unter `core` mit der Test-Uhr (TEST_TODAY).
+    StudentRoutes::register(
+        $router,
+        (new StudentsModule())->controller($points, is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
+        ModuleCatalog::CORE,
+        '/api/test/dated-students',
+    );
+
+    // Fachgruppenmitgliedschaften (Ticket #74): unter `observe` und, unter `core`, mit der Test-Uhr (TEST_TODAY).
+    TeachingGroupMembershipRoutes::register($router, (new TeachingGroupMembershipsModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-teaching-group-memberships');
+    TeachingGroupMembershipRoutes::register(
+        $router,
+        (new TeachingGroupMembershipsModule())->controller($points, is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
+        ModuleCatalog::CORE,
+        '/api/test/dated-teaching-group-memberships',
+    );
+
+    // Unterrichtszugang (Ticket #20): unter `observe` und, unter `core`, mit der Test-Uhr (TEST_TODAY).
+    TeachingRoutes::register($router, (new TeachingModule())->controller(), ModuleCatalog::OBSERVE, '/api/test/observe-teaching');
+    TeachingRoutes::register(
+        $router,
+        (new TeachingModule())->controller(is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
+        ModuleCatalog::CORE,
+        '/api/test/dated-teaching',
+    );
+
     // Schuljahr-Einwaende der Zuordnungen mit fester Uhr: die echten Einwaende (die der Module) kennen die echte Uhr; mit TEST_TODAY
     // meldet sich zusaetzlich je Art ein Einwand mit dem festen Tag an ("Test mit festem Datum").
     if (is_string($today) && $today !== '') {
         $dated = new AssignmentRules(new FixedClock($today));
         $points->get(SchoolYearGuards::class)->register(new AssignmentSchoolYearGuard(TeacherAssignmentKind::get(), rules: $dated));
         $points->get(SchoolYearGuards::class)->register(new AssignmentSchoolYearGuard(ClassLeaderKind::get(), rules: $dated));
+        $points->get(SchoolYearGuards::class)->register(new AssignmentSchoolYearGuard(ClassMembershipKind::get(), rules: $dated));
+        $points->get(SchoolYearGuards::class)->register(new AssignmentSchoolYearGuard(TeachingGroupMembershipKind::get(), rules: $dated));
     }
 
     // Stellvertretend fuer ein spaeteres Zuordnungs-Modul (#67, #68): liest die Obergrenzen der Schuleinstellungen
@@ -209,5 +278,6 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
     $points->get(ClassLinkGuards::class)->register(new TestClassLinkGuard());
     $points->get(SubjectLinkGuards::class)->register(new TestSubjectLinkGuard());
     $points->get(TeachingGroupLinkGuards::class)->register(new TestTeachingGroupLinkGuard());
+    $points->get(StudentLinkGuards::class)->register(new TestStudentLinkGuard());
     $points->get(TeachingGroupClassRemovalGuards::class)->register(new TestTeachingGroupClassRemovalGuard());
 };

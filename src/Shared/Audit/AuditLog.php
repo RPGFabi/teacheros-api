@@ -145,6 +145,51 @@ final class AuditLog
     /** Eine noch nie gueltige Zuordnung wurde geloescht (Ticket #67); Objekt: Kennung, Kontext wie beim Anlegen. */
     public const TEACHER_ASSIGNMENT_DELETED = 'teacher_assignment.deleted';
 
+    // --- Schüler/innen ---
+
+    /** Eine Schüler/in wurde angelegt (Ticket #72); Objekt `student`: Kennung der Person, ohne Kontext (weder Name noch Geburtsdatum). */
+    public const STUDENT_CREATED = 'student.created';
+
+    /** Der Name einer Schüler/in wurde überschrieben (Ticket #72); Objekt: Kennung, ohne Kontext (weder alter noch neuer Name). */
+    public const STUDENT_RENAMED = 'student.renamed';
+
+    /** Eine Schüler/in ohne je eine Mitgliedschaft wurde endgültig gelöscht (Ticket #72); Objekt: Kennung, ohne Kontext. */
+    public const STUDENT_DELETED = 'student.deleted';
+
+    /** Austritt einer Schüler/in (Ticket #75); Objekt `student`: Kennung, Kontext: leave_id, last_day (Stichtag). Die Mitgliedschaften, die dabei enden oder wegfallen, haben eigene Einträge. */
+    public const STUDENT_LEFT = 'student.left';
+
+    /** Ein geplanter Austritt wurde zurückgenommen (Ticket #75); Objekt `student`: Kennung, Kontext: leave_id, last_day. */
+    public const STUDENT_LEAVE_WITHDRAWN = 'student.leave_withdrawn';
+
+    /** Rückkehr einer ausgetretenen Schüler/in (Ticket #75); Objekt `student`: Kennung, Kontext: leave_id, returns_on (erster Tag zurück). */
+    public const STUDENT_RETURNED = 'student.returned';
+
+    // --- Klassenmitgliedschaften ---
+
+    /** Eine Schüler/in wurde Mitglied einer Klasse (Ticket #73); Objekt `class_membership`: Kennung der Mitgliedschaft, Kontext: class_id, student_id, starts_on (erster Tag), ends_on (letzter Tag einschließlich, null = offen). Keine Namen. */
+    public const CLASS_MEMBERSHIP_CREATED = 'class_membership.created';
+
+    /** Eine Klassenmitgliedschaft wurde beendet (Ticket #73); Objekt: Kennung, Kontext wie beim Anlegen, mit dem neuen Ende. */
+    public const CLASS_MEMBERSHIP_ENDED = 'class_membership.ended';
+
+    /** Eine noch nie gültige Klassenmitgliedschaft wurde gelöscht (Ticket #73); Objekt: Kennung, Kontext wie beim Anlegen. */
+    public const CLASS_MEMBERSHIP_DELETED = 'class_membership.deleted';
+
+    /** Klassenwechsel (Ticket #73), ein Eintrag für die ganze Handlung; Objekt `class_membership`: Kennung der neuen Mitgliedschaft, Kontext: student_id, from_membership_id, from_class_id, to_class_id, changes_on (erster Tag in der neuen Klasse). */
+    public const CLASS_MEMBERSHIP_CHANGED = 'class_membership.changed';
+
+    // --- Fachgruppenmitgliedschaften ---
+
+    /** Eine Schüler/in wurde Mitglied einer Fachgruppe (Ticket #74), auch beim Sammelhinzufügen (ein Eintrag je Mitgliedschaft); Objekt `teaching_group_membership`: Kennung, Kontext: teaching_group_id, student_id, starts_on, ends_on (null = offen), beim Sammelhinzufügen zusätzlich from_class_id. Keine Namen. */
+    public const TEACHING_GROUP_MEMBERSHIP_CREATED = 'teaching_group_membership.created';
+
+    /** Eine Fachgruppenmitgliedschaft wurde beendet (Ticket #74); Objekt: Kennung, Kontext wie beim Anlegen, mit dem neuen Ende. */
+    public const TEACHING_GROUP_MEMBERSHIP_ENDED = 'teaching_group_membership.ended';
+
+    /** Eine noch nie gültige Fachgruppenmitgliedschaft wurde gelöscht (Ticket #74); Objekt: Kennung, Kontext wie beim Anlegen. */
+    public const TEACHING_GROUP_MEMBERSHIP_DELETED = 'teaching_group_membership.deleted';
+
     /** @param array<string,scalar>|null $context */
     public function record(Actor $actor, string $action, string $objectType, string $objectId, ?array $context = null): void
     {
