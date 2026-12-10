@@ -30,4 +30,10 @@ final class StudentActivity
     {
         $this->rules->assertActiveThroughout($this->leaves->ofStudent($studentId), $from, $untilExclusive);
     }
+
+    /** Der Stichtag eines geplanten Austritts der Schueler/in oder null (die Schueler/in ist gesperrt). */
+    public function plannedLastDay(string $studentId): ?string
+    {
+        return $this->rules->plannedLastDay($this->leaves->ofStudent($studentId));
+    }
 }

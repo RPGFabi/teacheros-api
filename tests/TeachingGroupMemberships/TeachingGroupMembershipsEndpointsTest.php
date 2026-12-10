@@ -656,7 +656,7 @@ final class TeachingGroupMembershipsEndpointsTest extends TestCase
         $this->assertSame(201, $this->add($this->anna, from: '2090-09-01', until: '2090-09-30', uri: self::DATED, today: '2090-12-01')['status'], 'rueckwirkend vor dem Austritt');
     }
 
-    public function testSammelhinzufuegenUeberspringtWerNichtAktivIst(): void
+    public function testSammelhinzufuegenBeiGeplantemAustrittBisZumStichtag(): void
     {
         $this->inClass($this->anna, $this->class7a);
         $this->inClass($this->ben, $this->class7a);
@@ -664,8 +664,25 @@ final class TeachingGroupMembershipsEndpointsTest extends TestCase
 
         $result = $this->ok($this->fromClass($this->class7a, uri: self::DATED, today: self::TODAY));
 
+        $ends = [];
+        foreach ($result['added'] as $m) {
+            $ends[$m['student']['last_name']] = $m['ends_on'];
+        }
+        $this->assertSame(['Albers' => null, 'Zander' => '2091-01-31'], $ends);
+        $this->assertSame([], $result['skipped']);
+    }
+
+    /** Nach einem wirksamen Austritt gehoert die Schueler/in der Klasse nicht mehr an (ihre Mitgliedschaft endete am Stichtag). */
+    public function testSammelhinzufuegenNachWirksamemAustrittOhneAusgetretene(): void
+    {
+        $this->inClass($this->anna, $this->class7a);
+        $this->inClass($this->ben, $this->class7a);
+        $this->ok($this->leave($this->anna, self::TODAY), 200);
+
+        $result = $this->ok($this->fromClass($this->class7a, on: '2090-12-01', uri: self::DATED, today: '2090-12-01'));
+
         $this->assertSame(['Albers'], array_map(static fn (array $m): string => $m['student']['last_name'], $result['added']));
-        $this->assertSame([['student' => ['id' => $this->anna, 'first_name' => 'Anna', 'last_name' => 'Zander'], 'reason' => 'membership_after_leave']], $result['skipped']);
+        $this->assertSame([], $result['skipped']);
     }
 
     public function testAustrittBeendetLaufendeUndLoeschtSpaetereFachgruppenmitgliedschaften(): void

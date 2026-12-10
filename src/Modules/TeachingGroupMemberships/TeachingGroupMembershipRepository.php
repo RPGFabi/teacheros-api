@@ -126,8 +126,8 @@ final class TeachingGroupMembershipRepository
     }
 
     /**
-     * Fuer den Austritt (Ticket #75): alle Fachgruppenmitgliedschaften der Schueler/in, sperrend gelesen, danach das Schuljahresende
-     * ihrer Fachgruppen nicht sperrend. Die Schueler/in ist schon gesperrt.
+     * Fuer den Austritt (Ticket #75): alle Fachgruppenmitgliedschaften der Schueler/in (exklusiv), danach das Schuljahresende ihrer
+     * Fachgruppen (gemeinsam), beides sperrend gelesen wie bei den Klassenmitgliedschaften. Die Schueler/in ist schon gesperrt.
      *
      * @return list<array{id:string,teaching_group_id:string,valid_from:string,valid_until:?string,year_ends_on:string}>
      */
@@ -142,7 +142,7 @@ final class TeachingGroupMembershipRepository
         }
         $groupIds = array_values(array_unique(array_column($rows, 'teaching_group_id')));
         $ends = $pdo->prepare(
-            'SELECT g.`id`, y.`ends_on` FROM `teaching_groups` g JOIN `school_years` y ON y.`id` = g.`school_year_id` WHERE g.`id` IN (' . implode(', ', array_fill(0, count($groupIds), '?')) . ')'
+            'SELECT g.`id`, y.`ends_on` FROM `teaching_groups` g JOIN `school_years` y ON y.`id` = g.`school_year_id` WHERE g.`id` IN (' . implode(', ', array_fill(0, count($groupIds), '?')) . ') LOCK IN SHARE MODE'
         );
         $ends->execute($groupIds);
         $endsOn = $ends->fetchAll(\PDO::FETCH_KEY_PAIR);

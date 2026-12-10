@@ -88,8 +88,9 @@ final class ClassMembershipRepository
     }
 
     /**
-     * Fuer den Austritt (Ticket #75): alle Mitgliedschaften der Schueler/in, sperrend gelesen (nur die Mitgliedschaften, nicht ihre
-     * Klassen), danach das Schuljahresende ihrer Klassen nicht sperrend. Die Schueler/in ist schon gesperrt.
+     * Fuer den Austritt (Ticket #75): alle Mitgliedschaften der Schueler/in (exklusiv), danach das Schuljahresende ihrer Klassen
+     * (gemeinsam), beides sperrend gelesen: Ein nicht sperrendes Lesen legte den Snapshot an, bevor die weiteren Austritts-Handler
+     * (Fachgruppen) ihre Zeilen sperren. Die Schueler/in ist schon gesperrt.
      *
      * @return list<array{id:string,class_id:string,valid_from:string,valid_until:?string,year_ends_on:string}>
      */
@@ -104,7 +105,7 @@ final class ClassMembershipRepository
         }
         $classIds = array_values(array_unique(array_column($rows, 'class_id')));
         $ends = $pdo->prepare(
-            'SELECT c.`id`, y.`ends_on` FROM `classes` c JOIN `school_years` y ON y.`id` = c.`school_year_id` WHERE c.`id` IN (' . implode(', ', array_fill(0, count($classIds), '?')) . ')'
+            'SELECT c.`id`, y.`ends_on` FROM `classes` c JOIN `school_years` y ON y.`id` = c.`school_year_id` WHERE c.`id` IN (' . implode(', ', array_fill(0, count($classIds), '?')) . ') LOCK IN SHARE MODE'
         );
         $ends->execute($classIds);
         $endsOn = $ends->fetchAll(\PDO::FETCH_KEY_PAIR);
