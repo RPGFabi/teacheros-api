@@ -48,6 +48,21 @@ final class TeachingGroupMembershipRepository
     }
 
     /**
+     * Die Mitgliedschaften einer Fachgruppe, die erst nach dem Tag $day beginnen, nach Beginn, Nachname und Vorname.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function upcomingIn(string $teachingGroupId, string $day): array
+    {
+        $stmt = DB::getInstance()->prepare(
+            'SELECT ' . self::COLUMNS . self::FROM . ' WHERE m.`teaching_group_id` = :group AND m.`valid_from` > :day
+             ORDER BY m.`valid_from`, p.`last_name`, p.`first_name`, m.`id`'
+        );
+        $stmt->execute(['group' => $teachingGroupId, 'day' => $day]);
+        return $stmt->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /**
      * Alle Fachgruppenmitgliedschaften einer Schueler/in, die neueste zuerst.
      *
      * @return list<array<string,mixed>>
@@ -167,6 +182,24 @@ final class TeachingGroupMembershipRepository
         );
         $stmt->execute(['class' => $classId, 'group' => $teachingGroupId, 'today' => $today, 'today2' => $today]);
         return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * Der frueheste erste Tag einer Fachgruppenmitgliedschaft der Schueler/in ab $fromDay, an dem sie keiner Klasse der Fachgruppe
+     * (mehr) angehoert, oder null. Liest die Klassenmitgliedschaften im Stand der laufenden Transaktion.
+     */
+    public function firstStartWithoutClass(string $studentId, string $fromDay): ?string
+    {
+        $stmt = DB::getInstance()->prepare(
+            'SELECT MIN(m.`valid_from`) FROM `teaching_group_memberships` m
+             WHERE m.`student_id` = :student AND m.`valid_from` >= :from AND NOT EXISTS (
+                SELECT 1 FROM `class_memberships` c
+                JOIN `teaching_group_classes` tc ON tc.`class_id` = c.`class_id` AND tc.`teaching_group_id` = m.`teaching_group_id`
+                WHERE c.`student_id` = m.`student_id` AND c.`valid_from` <= m.`valid_from` AND (c.`valid_until` IS NULL OR c.`valid_until` > m.`valid_from`))'
+        );
+        $stmt->execute(['student' => $studentId, 'from' => $fromDay]);
+        $day = $stmt->fetchColumn();
+        return $day === false || $day === null ? null : (string) $day;
     }
 
     /** Hatte die Schueler/in je eine Fachgruppenmitgliedschaft (auch eine beendete oder kuenftige)? */

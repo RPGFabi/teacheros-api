@@ -14,8 +14,10 @@ use TeacherOS\Shared\Security\AuthenticationMiddleware;
  * Endpunkte der Fachgruppenmitgliedschaften (Ticket #74). Modulpruefung und Rechte (`students.view`, `students.manage`) stehen an
  * der Route ({@see TeachingGroupMembershipRoutes}); Fehler mit Code uebersetzt der ApiRouter.
  *
- * - `GET ?teaching_group_id=…&on=JJJJ-MM-TT`: Mitglieder der Fachgruppe an dem Tag (ohne `on` heute)
+ * - `GET ?teaching_group_id=…&on=JJJJ-MM-TT`: Mitglieder der Fachgruppe an dem Tag (ohne `on` heute) und, getrennt, die erst
+ *   danach beginnenden (`upcoming`)
  * - `GET ?student_id=…`: alle Fachgruppenmitgliedschaften der Schueler/in, die neueste zuerst
+ * - beide Parameter zugleich: `400 invalid_request`
  */
 final class TeachingGroupMembershipsController
 {
@@ -27,14 +29,22 @@ final class TeachingGroupMembershipsController
     {
         $groupId = $request->getQuery('teaching_group_id');
         $studentId = $request->getQuery('student_id');
-        if (is_string($studentId) && $studentId !== '' && $groupId === null) {
+        if ($groupId !== null && $studentId !== null) {
+            throw new CodedException('invalid_request', 400, 'Bitte entweder die Fachgruppe (teaching_group_id) oder die Schüler/in (student_id) angeben, nicht beide.');
+        }
+        if ($studentId !== null) {
+            $studentId = self::string($studentId, 'die Schüler/in (student_id)');
             $response->json(['teaching_group_memberships' => self::arrays($this->memberships->ofStudent($studentId))]);
             return;
         }
         $groupId = self::string($groupId, 'die Fachgruppe (teaching_group_id) oder die Schüler/in (student_id)');
         $on = $request->getQuery('on');
         $day = $on === null ? $this->memberships->today() : Validity::day($on, 'den Tag (on)');
-        $response->json(['on' => $day, 'teaching_group_memberships' => self::arrays($this->memberships->membersOn($groupId, $day))]);
+        $response->json([
+            'on' => $day,
+            'teaching_group_memberships' => self::arrays($this->memberships->membersOn($groupId, $day)),
+            'upcoming' => self::arrays($this->memberships->upcomingIn($groupId, $day)),
+        ]);
     }
 
     public function create(Request $request, Response $response): void
@@ -49,7 +59,7 @@ final class TeachingGroupMembershipsController
         $response->json(['teaching_group_membership' => $membership->toArray()], 201);
     }
 
-    /** Sammelhinzufuegen: `{teaching_group_id, class_id, on?}`; Antwort `{on, added, skipped}`. */
+    /** Sammelhinzufuegen: `{teaching_group_id, class_id, on?}`; Antwort `{on, added, skipped}`, 201 nur, wenn etwas angelegt wurde, sonst 200. */
     public function addClass(Request $request, Response $response): void
     {
         $result = $this->memberships->addClass(
@@ -58,7 +68,7 @@ final class TeachingGroupMembershipsController
             self::string($request->getBody('class_id'), 'die Klasse (class_id)'),
             $request->getBody('on'),
         );
-        $response->json($result->toArray(), 201);
+        $response->json($result->toArray(), $result->added === [] ? 200 : 201);
     }
 
     public function end(Request $request, Response $response): void

@@ -78,6 +78,18 @@ final class TeachingGroupMemberships
     }
 
     /**
+     * Die Mitgliedschaften einer Fachgruppe, die erst nach dem Tag $day beginnen (kommende), nach Beginn.
+     *
+     * @return list<TeachingGroupMembershipView>
+     * @throws CodedException `teaching_group_not_found` (404)
+     */
+    public function upcomingIn(string $teachingGroupId, string $day): array
+    {
+        $this->assignments->parent($teachingGroupId) ?? throw $this->kind->parentNotFound();
+        return $this->present($this->repository->upcomingIn($teachingGroupId, $day));
+    }
+
+    /**
      * Alle Fachgruppenmitgliedschaften einer Schueler/in, die neueste zuerst.
      *
      * @return list<TeachingGroupMembershipView>
@@ -136,6 +148,9 @@ final class TeachingGroupMemberships
         // gesperrt werden koennen, in derselben Reihenfolge wie beim Austritt (Schueler/in, dann Mitgliedschaften).
         $candidates = $this->repository->studentsOfClassOn($classId, $day);
         $this->inTransaction(function () use ($actor, $teachingGroupId, $classId, $day, $candidates, &$added, &$skipped): void {
+            // Wiederholbar (Transactions::run wiederholt nach einem Deadlock): die Listen bei jedem Durchlauf neu.
+            $added = [];
+            $skipped = [];
             $yearId = $this->lockSelectableGroup($teachingGroupId);
             if (!in_array($classId, $this->groups->classIdsOf($teachingGroupId, lock: true), true)) {
                 throw new CodedException('class_not_in_teaching_group', 422, 'Die Klasse gehört nicht zur Fachgruppe.');
