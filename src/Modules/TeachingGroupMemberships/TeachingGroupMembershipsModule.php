@@ -7,6 +7,8 @@ namespace TeacherOS\Modules\TeachingGroupMemberships;
 use TeacherOS\Bootstrap\ApiRouter;
 use TeacherOS\Bootstrap\ModuleRegistration;
 use TeacherOS\Modules\SchoolYears\SchoolYearGuards;
+use TeacherOS\Modules\Students\StudentActivity;
+use TeacherOS\Modules\Students\StudentLeaveHandlers;
 use TeacherOS\Modules\Students\StudentLinkGuards;
 use TeacherOS\Modules\TeachingGroups\TeachingGroupClassRemovalGuards;
 use TeacherOS\Modules\TeachingGroups\TeachingGroupLinkGuards;
@@ -21,7 +23,8 @@ use TeacherOS\Shared\Extension\ExtensionPoints;
  * Schuljahres, aus dem Mitgliedschaften herausfielen oder dessen neues Ende gegoltene Tage kuerzte ({@see AssignmentSchoolYearGuard}),
  * die Verknuepfungen "Fachgruppe mit Mitgliedern" ({@see TeachingGroupMembershipsLinkGuard}, nur archivieren) und "Schueler/in mit
  * Mitgliedschaft" ({@see TeachingGroupMembershipsStudentLinkGuard}, nicht loeschen) und der Einwand gegen das Entfernen einer Klasse,
- * aus der Mitglieder kommen ({@see TeachingGroupMembershipsClassRemovalGuard}). Ein Schuljahr mit Mitgliedschaften hat Fachgruppen
+ * aus der Mitglieder kommen ({@see TeachingGroupMembershipsClassRemovalGuard}). Beim Austritt enden die Mitgliedschaften ueber
+ * {@see TeachingGroupMembershipsLeaveHandler} (Ticket #75). Ein Schuljahr mit Mitgliedschaften hat Fachgruppen
  * und laesst sich deshalb schon nicht loeschen (`TeachingGroupsSchoolYearGuard`).
  */
 final class TeachingGroupMembershipsModule implements ModuleRegistration
@@ -32,12 +35,13 @@ final class TeachingGroupMembershipsModule implements ModuleRegistration
         $points->get(TeachingGroupLinkGuards::class)->register(new TeachingGroupMembershipsLinkGuard());
         $points->get(StudentLinkGuards::class)->register(new TeachingGroupMembershipsStudentLinkGuard());
         $points->get(TeachingGroupClassRemovalGuards::class)->register(new TeachingGroupMembershipsClassRemovalGuard());
+        $points->get(StudentLeaveHandlers::class)->register(new TeachingGroupMembershipsLeaveHandler());
         TeachingGroupMembershipRoutes::register($router, $this->controller($points));
     }
 
     /** Der Controller mit dem Dienst dieser Anwendung; auch fuer die Probe-Routen der Tests, dort mit fester Uhr. */
     public function controller(ExtensionPoints $points, Clock $clock = new SystemClock()): TeachingGroupMembershipsController
     {
-        return new TeachingGroupMembershipsController(new TeachingGroupMemberships(rules: new AssignmentRules($clock)));
+        return new TeachingGroupMembershipsController(new TeachingGroupMemberships(rules: new AssignmentRules($clock), activity: new StudentActivity($clock)));
     }
 }

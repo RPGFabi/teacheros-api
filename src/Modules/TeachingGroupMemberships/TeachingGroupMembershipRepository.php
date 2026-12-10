@@ -97,6 +97,44 @@ final class TeachingGroupMembershipRepository
     }
 
     /**
+     * Wie {@see self::lockStudentsOfClassOn()}, aber nicht sperrend: die Kandidaten des Sammelhinzufuegens, vor der Transaktion gelesen.
+     *
+     * @return list<string>
+     */
+    public function studentsOfClassOn(string $classId, string $day): array
+    {
+        $stmt = DB::getInstance()->prepare(
+            'SELECT DISTINCT `student_id` FROM `class_memberships` WHERE `class_id` = :class AND `valid_from` <= :day AND (`valid_until` IS NULL OR `valid_until` > :day2)'
+        );
+        $stmt->execute(['class' => $classId, 'day' => $day, 'day2' => $day]);
+        return array_map('strval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * Fuer den Austritt (Ticket #75): alle Fachgruppenmitgliedschaften der Schueler/in, sperrend gelesen, danach das Schuljahresende
+     * ihrer Fachgruppen nicht sperrend. Die Schueler/in ist schon gesperrt.
+     *
+     * @return list<array{id:string,teaching_group_id:string,valid_from:string,valid_until:?string,year_ends_on:string}>
+     */
+    public function lockOfStudentForLeave(string $studentId): array
+    {
+        $pdo = DB::getInstance();
+        $stmt = $pdo->prepare('SELECT `id`, `teaching_group_id`, `valid_from`, `valid_until` FROM `teaching_group_memberships` WHERE `student_id` = :student ORDER BY `valid_from`, `id` FOR UPDATE');
+        $stmt->execute(['student' => $studentId]);
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            return [];
+        }
+        $groupIds = array_values(array_unique(array_column($rows, 'teaching_group_id')));
+        $ends = $pdo->prepare(
+            'SELECT g.`id`, y.`ends_on` FROM `teaching_groups` g JOIN `school_years` y ON y.`id` = g.`school_year_id` WHERE g.`id` IN (' . implode(', ', array_fill(0, count($groupIds), '?')) . ')'
+        );
+        $ends->execute($groupIds);
+        $endsOn = $ends->fetchAll(\PDO::FETCH_KEY_PAIR);
+        return array_map(static fn (array $row): array => $row + ['year_ends_on' => (string) $endsOn[$row['teaching_group_id']]], $rows);
+    }
+
+    /**
      * Die Schueler/innen (Kennungen, sortiert), die am Tag $day der Klasse $classId angehoeren ($day liegt im Schuljahr der Klasse,
      * ein offenes Ende reicht also bis dorthin). Sperrende Lesung (gemeinsam): sie legt keinen Snapshot an, und ein gleichzeitiges
      * Beenden, Loeschen oder Wechseln dieser Mitgliedschaften wird abgewartet.

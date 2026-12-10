@@ -557,6 +557,83 @@ final class TeachingGroupMembershipsEndpointsTest extends TestCase
         $this->assertSame(409, $this->post('/api/school-years/' . $this->year . '/delete')['status']);
     }
 
+    // --- Austritt (Ticket #75) ---
+
+    /** @return array{status:int, body:string, json:?array} */
+    private function leave(string $student, string $lastDay, string $today = self::TODAY): array
+    {
+        return $this->post('/api/test/dated-students/' . $student . '/leave', ['last_day' => $lastDay], null, $today);
+    }
+
+    public function testNachGeplantemAustrittNichtUeberDenStichtagHinaus(): void
+    {
+        $this->inClass($this->anna, $this->class7a);
+        $this->ok($this->leave($this->anna, '2091-01-31'), 200);
+
+        $r = $this->add($this->anna, uri: self::DATED, today: self::TODAY);
+        $this->assertSame([422, 'membership_after_leave'], [$r['status'], $r['json']['code']], $r['body']);
+        $this->assertSame(201, $this->add($this->anna, until: '2091-01-31', uri: self::DATED, today: self::TODAY)['status']);
+    }
+
+    public function testAusgetretenKeineNeueMitgliedschaft(): void
+    {
+        $this->inClass($this->anna, $this->class7a);
+        $this->ok($this->leave($this->anna, self::TODAY), 200);
+
+        $r = $this->add($this->anna, from: '2090-12-01', uri: self::DATED, today: '2090-12-01');
+        $this->assertSame([409, 'student_inactive'], [$r['status'], $r['json']['code']], $r['body']);
+        $this->assertSame(201, $this->add($this->anna, from: '2090-09-01', until: '2090-09-30', uri: self::DATED, today: '2090-12-01')['status'], 'rueckwirkend vor dem Austritt');
+    }
+
+    public function testSammelhinzufuegenUeberspringtWerNichtAktivIst(): void
+    {
+        $this->inClass($this->anna, $this->class7a);
+        $this->inClass($this->ben, $this->class7a);
+        $this->ok($this->leave($this->anna, '2091-01-31'), 200);
+
+        $result = $this->ok($this->fromClass($this->class7a, uri: self::DATED, today: self::TODAY));
+
+        $this->assertSame(['Albers'], array_map(static fn (array $m): string => $m['student']['last_name'], $result['added']));
+        $this->assertSame([['student' => ['id' => $this->anna, 'first_name' => 'Anna', 'last_name' => 'Zander'], 'reason' => 'membership_after_leave']], $result['skipped']);
+    }
+
+    public function testAustrittBeendetLaufendeUndLoeschtSpaetereFachgruppenmitgliedschaften(): void
+    {
+        $other = $this->createGroup('Ma 7a Foerder', [$this->class7a]);
+        $this->inClass($this->anna, $this->class7a);
+        $running = $this->added($this->anna, uri: self::DATED, today: self::TODAY);
+        $later = $this->added($this->anna, $other, '2091-03-01', uri: self::DATED, today: self::TODAY);
+
+        $this->ok($this->leave($this->anna, '2091-01-31'), 200);
+
+        $rows = $this->app->teachingGroupMemberships();
+        $this->assertSame([[$running, '2091-02-01']], array_map(static fn (array $r): array => [$r['id'], $r['valid_until']], $rows), 'endet am Stichtag, die spaetere ist geloescht');
+        $ended = $this->audit('teaching_group_membership.ended');
+        $this->assertSame([$running], array_column($ended, 'object_id'));
+        $this->assertSame(['teaching_group_id' => $this->group, 'student_id' => $this->anna, 'cause' => 'student.left', 'starts_on' => '2090-09-01', 'ends_on' => '2091-01-31'], json_decode($ended[0]['context'], true));
+        $this->assertSame([$later], array_column($this->audit('teaching_group_membership.deleted'), 'object_id'));
+    }
+
+    public function testGleichzeitigAustretenUndSammelhinzufuegen(): void
+    {
+        $this->inClass($this->anna, $this->class7a);
+        $this->inClass($this->ben, $this->class7a);
+        $env = ['HTTP_AUTHORIZATION' => 'Bearer ' . TestTokens::access($this->admin), 'TEST_TODAY' => self::TODAY];
+
+        $responses = $this->app->requestConcurrently([
+            ['POST', self::DATED . '/from-class', $env, ['teaching_group_id' => $this->group, 'class_id' => $this->class7a]],
+            ['POST', '/api/test/dated-students/' . $this->anna . '/leave', $env, ['last_day' => '2091-01-31']],
+        ]);
+
+        $this->assertSame([201, 200], array_column($responses, 'status'), implode("
+", array_column($responses, 'body')));
+        foreach ($this->app->teachingGroupMemberships() as $row) {
+            if ($row['student_id'] === $this->anna) {
+                $this->assertSame('2091-02-01', $row['valid_until'], 'nie ueber den Stichtag hinaus');
+            }
+        }
+    }
+
     public function testDieMigrationIstWiederholbar(): void
     {
         $this->inClass($this->anna, $this->class7a);
