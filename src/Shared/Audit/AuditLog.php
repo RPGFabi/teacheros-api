@@ -170,6 +170,17 @@ final class AuditLog
     /** Klassenwechsel (Ticket #73), ein Eintrag für die ganze Handlung; Objekt `class_membership`: Kennung der neuen Mitgliedschaft, Kontext: student_id, from_membership_id, from_class_id, to_class_id, changes_on (erster Tag in der neuen Klasse). */
     public const CLASS_MEMBERSHIP_CHANGED = 'class_membership.changed';
 
+    // --- Fachgruppenmitgliedschaften ---
+
+    /** Eine Schüler/in wurde Mitglied einer Fachgruppe (Ticket #74), auch beim Sammelhinzufügen (ein Eintrag je Mitgliedschaft); Objekt `teaching_group_membership`: Kennung, Kontext: teaching_group_id, student_id, starts_on, ends_on (null = offen), beim Sammelhinzufügen zusätzlich from_class_id. Keine Namen. */
+    public const TEACHING_GROUP_MEMBERSHIP_CREATED = 'teaching_group_membership.created';
+
+    /** Eine Fachgruppenmitgliedschaft wurde beendet (Ticket #74); Objekt: Kennung, Kontext wie beim Anlegen, mit dem neuen Ende. */
+    public const TEACHING_GROUP_MEMBERSHIP_ENDED = 'teaching_group_membership.ended';
+
+    /** Eine noch nie gültige Fachgruppenmitgliedschaft wurde gelöscht (Ticket #74); Objekt: Kennung, Kontext wie beim Anlegen. */
+    public const TEACHING_GROUP_MEMBERSHIP_DELETED = 'teaching_group_membership.deleted';
+
     /** @param array<string,scalar>|null $context */
     public function record(Actor $actor, string $action, string $objectType, string $objectId, ?array $context = null): void
     {

@@ -420,6 +420,14 @@ final class ClassMembershipsEndpointsTest extends TestCase
         $this->assertSame(['Albers', 'Zander'], $names($r));
     }
 
+    public function testKlasseUndSchuelerinZugleichSind400(): void
+    {
+        $r = $this->request('GET', self::URI . '?class_id=' . $this->class7a . '&student_id=' . $this->anna);
+        $this->assertSame([400, 'invalid_request'], [$r['status'], $r['json']['code']], $r['body']);
+        $r = $this->request('GET', self::URI . '?student_id=');
+        $this->assertSame([400, 'invalid_request'], [$r['status'], $r['json']['code']], $r['body']);
+    }
+
     public function testMitgliederlisteNenntDieErstSpaeterBeginnendenGetrennt(): void
     {
         $this->added($this->anna, $this->class7a, '2090-09-01');
