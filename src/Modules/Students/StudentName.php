@@ -29,10 +29,14 @@ final class StudentName
         return new self(self::part($firstName, 'den Vornamen'), self::part($lastName, 'den Nachnamen'));
     }
 
-    /** Vergleichsschluessel fuer den Dublettenhinweis: beide Namen ohne Ruecksicht auf Gross-/Kleinschreibung, getrennt durch ein Zeichen, das in Namen nicht vorkommt. */
+    /**
+     * Vergleichsschluessel fuer den Dublettenhinweis: beide Namen ohne Ruecksicht auf Gross-/Kleinschreibung, getrennt durch ein
+     * Zeichen, das in Namen nicht vorkommt. Einfache Kleinschreibung (ein Zeichen bleibt ein Zeichen), damit der Schluessel nie
+     * laenger als 2 * MAX_LENGTH + 1 wird und in `persons.name_key` passt; `mb_strtolower` macht etwa aus "İ" zwei Zeichen.
+     */
     public function key(): string
     {
-        return mb_strtolower($this->firstName) . "\n" . mb_strtolower($this->lastName);
+        return mb_convert_case($this->firstName, MB_CASE_LOWER_SIMPLE) . "\n" . mb_convert_case($this->lastName, MB_CASE_LOWER_SIMPLE);
     }
 
     private static function part(mixed $value, string $what): string
