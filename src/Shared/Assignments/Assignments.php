@@ -89,7 +89,7 @@ final class Assignments
             $created = [$year, $validity];
         });
         [$year, $validity] = $created;
-        return $this->present([['id' => $id, 'parent_id' => $parentId, 'account_id' => $accountId, 'valid_from' => $validity->validFrom, 'valid_until' => $validity->validUntil]], $year)[0];
+        return $this->present([['id' => $id, 'parent_id' => $parentId, 'member_id' => $accountId, 'valid_from' => $validity->validFrom, 'valid_until' => $validity->validUntil]], $year)[0];
     }
 
     /**
@@ -106,7 +106,7 @@ final class Assignments
             $year = $this->yearOf($row['parent_id']);
             $validity = $this->rules->ended($year, self::assignment($row), $endsOn);
             $this->repository->updateUntil($id, (string) $validity->validUntil);
-            $this->audit->record($actor, $this->kind->auditEnded, $this->kind->objectType, $id, $this->context($row['parent_id'], $row['account_id'], $validity));
+            $this->audit->record($actor, $this->kind->auditEnded, $this->kind->objectType, $id, $this->context($row['parent_id'], $row['member_id'], $validity));
         });
         return $this->present([[...$row, 'valid_until' => $validity->validUntil]], $year)[0];
     }
@@ -123,7 +123,7 @@ final class Assignments
             $assignment = self::assignment($row);
             $this->rules->assertDeletable($assignment);
             $this->repository->delete($id);
-            $this->audit->record($actor, $this->kind->auditDeleted, $this->kind->objectType, $id, $this->context($row['parent_id'], $row['account_id'], $assignment->validity));
+            $this->audit->record($actor, $this->kind->auditDeleted, $this->kind->objectType, $id, $this->context($row['parent_id'], $row['member_id'], $assignment->validity));
         });
     }
 
@@ -133,10 +133,10 @@ final class Assignments
         return array_map(self::assignment(...), $this->repository->forParent($parentId));
     }
 
-    /** @param array{id:string,account_id:string,valid_from:string,valid_until:?string} $row */
+    /** @param array{id:string,member_id:string,valid_from:string,valid_until:?string} $row */
     private static function assignment(array $row): Assignment
     {
-        return new Assignment($row['id'], $row['account_id'], new Validity($row['valid_from'], $row['valid_until']));
+        return new Assignment($row['id'], $row['member_id'], new Validity($row['valid_from'], $row['valid_until']));
     }
 
     /** @return array<string,scalar|null> der Kontext der Audit-Eintraege: Elternobjekt, Lehrkraft (Kennung des Kontos), erster und letzter Tag */
@@ -146,20 +146,20 @@ final class Assignments
     }
 
     /**
-     * @param list<array{id:string,parent_id:string,account_id:string,valid_from:string,valid_until:?string}> $rows
+     * @param list<array{id:string,parent_id:string,member_id:string,valid_from:string,valid_until:?string}> $rows
      * @return list<AssignmentView>
      */
     private function present(array $rows, SchoolYear $year): array
     {
-        $teachers = $this->teachers->refs(array_column($rows, 'account_id'));
+        $teachers = $this->teachers->refs(array_column($rows, 'member_id'));
         return array_map(function (array $row) use ($year, $teachers): AssignmentView {
             $validity = new Validity($row['valid_from'], $row['valid_until']);
-            return new AssignmentView($this->kind, $row['id'], $row['parent_id'], $teachers[$row['account_id']], $validity, $this->rules->status($year, $validity), $year);
+            return new AssignmentView($this->kind, $row['id'], $row['parent_id'], $teachers[$row['member_id']], $validity, $this->rules->status($year, $validity), $year);
         }, $rows);
     }
 
     /**
-     * @return array{id:string,parent_id:string,account_id:string,valid_from:string,valid_until:?string}
+     * @return array{id:string,parent_id:string,member_id:string,valid_from:string,valid_until:?string}
      * @throws CodedException `<Zuordnung>_not_found` (404)
      */
     private function lockedAssignment(string $id): array
