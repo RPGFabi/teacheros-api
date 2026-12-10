@@ -57,6 +57,8 @@ use TeacherOS\Shared\Clock\FixedClock;
 use TeacherOS\Shared\Extension\ExtensionPoints;
 use TeacherOS\Shared\Modules\ModuleCatalog;
 use TeacherOS\Shared\Modules\ModuleGate;
+use TeacherOS\Modules\Teaching\TeachingModule;
+use TeacherOS\Modules\Teaching\TeachingRoutes;
 use TeacherOS\Shared\Security\PermissionCatalog;
 use TeacherOS\Shared\Security\RequirePermission;
 
@@ -236,6 +238,15 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
         (new TeachingGroupMembershipsModule())->controller($points, is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
         ModuleCatalog::CORE,
         '/api/test/dated-teaching-group-memberships',
+    );
+
+    // Unterrichtszugang (Ticket #20): unter `observe` und, unter `core`, mit der Test-Uhr (TEST_TODAY).
+    TeachingRoutes::register($router, (new TeachingModule())->controller(), ModuleCatalog::OBSERVE, '/api/test/observe-teaching');
+    TeachingRoutes::register(
+        $router,
+        (new TeachingModule())->controller(is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
+        ModuleCatalog::CORE,
+        '/api/test/dated-teaching',
     );
 
     // Schuljahr-Einwaende der Zuordnungen mit fester Uhr: die echten Einwaende (die der Module) kennen die echte Uhr; mit TEST_TODAY
