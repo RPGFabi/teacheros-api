@@ -78,6 +78,18 @@ final class TeachingGroupMemberships
     }
 
     /**
+     * Die Mitgliedschaften einer Fachgruppe, die erst nach dem Tag $day beginnen (kommende), nach Beginn.
+     *
+     * @return list<TeachingGroupMembershipView>
+     * @throws CodedException `teaching_group_not_found` (404)
+     */
+    public function upcomingIn(string $teachingGroupId, string $day): array
+    {
+        $this->assignments->parent($teachingGroupId) ?? throw $this->kind->parentNotFound();
+        return $this->present($this->repository->upcomingIn($teachingGroupId, $day));
+    }
+
+    /**
      * Alle Fachgruppenmitgliedschaften einer Schueler/in, die neueste zuerst.
      *
      * @return list<TeachingGroupMembershipView>
@@ -120,7 +132,7 @@ final class TeachingGroupMemberships
 
     /**
      * Sammelhinzufuegen: Alle Schueler/innen, die am Stichtag $on (ohne Angabe heute) der Klasse $classId angehoeren, werden ab dem
-     * Stichtag mit offenem Ende Mitglied der Fachgruppe, in einer Transaktion. Die Klasse gehoert zur Fachgruppe. Wer schon Mitglied
+     * Stichtag mit offenem Ende Mitglied der Fachgruppe (bei geplantem Austritt bis zu dessen Stichtag), in einer Transaktion. Die Klasse gehoert zur Fachgruppe. Wer schon Mitglied
      * ist (ein Zeitraum in dieser Fachgruppe ab dem Stichtag), wird uebersprungen und im Ergebnis gemeldet. Ein Audit-Eintrag je neue
      * Mitgliedschaft.
      *
@@ -136,30 +148,35 @@ final class TeachingGroupMemberships
         // gesperrt werden koennen, in derselben Reihenfolge wie beim Austritt (Schueler/in, dann Mitgliedschaften).
         $candidates = $this->repository->studentsOfClassOn($classId, $day);
         $this->inTransaction(function () use ($actor, $teachingGroupId, $classId, $day, $candidates, &$added, &$skipped): void {
+            // Wiederholbar (Transactions::run wiederholt nach einem Deadlock): die Listen bei jedem Durchlauf neu.
+            $added = [];
+            $skipped = [];
             $yearId = $this->lockSelectableGroup($teachingGroupId);
             if (!in_array($classId, $this->groups->classIdsOf($teachingGroupId, lock: true), true)) {
                 throw new CodedException('class_not_in_teaching_group', 422, 'Die Klasse gehört nicht zur Fachgruppe.');
             }
             $this->lockStudents($candidates);
             $studentIds = $this->repository->lockStudentsOfClassOn($classId, $day);
-            // Wer erst zwischen Vorablesen und Sperre in die Klasse kam, wird nachtraeglich gesperrt.
+            // Wer erst zwischen Vorablesen und Sperre in die Klasse kam, wird nachtraeglich gesperrt, dann ausnahmsweise nach den
+            // Klassenmitgliedschaften (umgekehrt zum Austritt); ein Deadlock daraus wiederholt Transactions::run.
             $this->lockStudents(array_values(array_diff($studentIds, $candidates)));
             $year = $this->schoolYears->get($yearId);
             $validity = $this->rules->validity($year, $day, null);
             foreach ($studentIds as $studentId) {
-                if ($this->overlaps($year, $teachingGroupId, $studentId, $validity)) {
+                $own = $this->untilPlannedLeave($year, $studentId, $validity);
+                if ($this->overlaps($year, $teachingGroupId, $studentId, $own)) {
                     $skipped[] = [$studentId, 'already_member'];
                     continue;
                 }
                 try {
-                    $this->activity->assertActiveThroughout($studentId, $validity->validFrom, $validity->untilExclusive($year));
+                    $this->activity->assertActiveThroughout($studentId, $own->validFrom, $own->untilExclusive($year));
                 } catch (CodedException $e) {
                     $skipped[] = [$studentId, $e->errorCode];
                     continue;
                 }
                 $id = Uuid::v4();
-                $this->assignments->insert($id, $teachingGroupId, $studentId, $validity);
-                $this->audit->record($actor, $this->kind->auditCreated, $this->kind->objectType, $id, [...self::context($teachingGroupId, $studentId, $validity), 'from_class_id' => $classId]);
+                $this->assignments->insert($id, $teachingGroupId, $studentId, $own);
+                $this->audit->record($actor, $this->kind->auditCreated, $this->kind->objectType, $id, [...self::context($teachingGroupId, $studentId, $own), 'from_class_id' => $classId]);
                 $added[] = $id;
             }
         });
@@ -169,6 +186,20 @@ final class TeachingGroupMemberships
         $skippedStudents = array_map(fn (array $s): array => ['student' => $this->studentRef($s[0]), 'reason' => $s[1]], $skipped);
         usort($skippedStudents, static fn (array $a, array $b): int => $byName($a['student'], $b['student']));
         return new TeachingGroupClassAddition($day, $views, $skippedStudents);
+    }
+
+    /**
+     * Beim Sammelhinzufuegen: Ist fuer die Schueler/in ein Austritt geplant, endet ihre neue Mitgliedschaft an dessen Stichtag statt
+     * offen (Ticket #75: nicht ueber den Stichtag hinaus). Liegt der Stichtag vor dem Beginn, bleibt der Zeitraum, und die
+     * Aktivitaetspruefung ueberspringt sie.
+     */
+    private function untilPlannedLeave(SchoolYear $year, string $studentId, Validity $validity): Validity
+    {
+        $lastDay = $this->activity->plannedLastDay($studentId);
+        if ($lastDay === null || $lastDay < $validity->validFrom || Validity::nextDay($lastDay) >= $validity->untilExclusive($year)) {
+            return $validity;
+        }
+        return new Validity($validity->validFrom, Validity::nextDay($lastDay));
     }
 
     /** @param list<string> $studentIds sperrt die Schueler/innen nach Kennung (gleiche Reihenfolge in jeder Anfrage) */

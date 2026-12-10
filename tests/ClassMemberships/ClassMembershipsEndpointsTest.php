@@ -420,6 +420,43 @@ final class ClassMembershipsEndpointsTest extends TestCase
         $this->assertSame(['Albers', 'Zander'], $names($r));
     }
 
+    public function testKlasseUndSchuelerinZugleichSind400(): void
+    {
+        $r = $this->request('GET', self::URI . '?class_id=' . $this->class7a . '&student_id=' . $this->anna);
+        $this->assertSame([400, 'invalid_request'], [$r['status'], $r['json']['code']], $r['body']);
+        $r = $this->request('GET', self::URI . '?student_id=');
+        $this->assertSame([400, 'invalid_request'], [$r['status'], $r['json']['code']], $r['body']);
+    }
+
+    public function testMitgliederlisteNenntDieErstSpaeterBeginnendenGetrennt(): void
+    {
+        $this->added($this->anna, $this->class7a, '2090-09-01');
+        $this->added($this->ben, $this->class7a, '2091-02-01');
+        $this->added($this->createStudent('Cem', 'Berg'), $this->class7a, '2090-12-01');
+
+        $r = $this->members(on: '2090-10-01', sub: $this->viewer);
+
+        $this->assertSame(['Zander'], array_map(static fn (array $m): string => $m['student']['last_name'], $r['json']['class_memberships']));
+        $this->assertSame([['Berg', '2090-12-01', 'upcoming'], ['Albers', '2091-02-01', 'upcoming']], array_map(static fn (array $m): array => [$m['student']['last_name'], $m['starts_on'], $m['status']], $r['json']['upcoming']), 'nach Beginn');
+        $this->assertSame([], $this->members(on: '2091-02-01')['json']['upcoming'], 'wer am Tag beginnt, steht in der Liste zum Tag');
+    }
+
+    public function testZielklassenDesWechselsBrauchenNurStudentsManage(): void
+    {
+        $id = $this->added($this->anna, $this->class7a, '2090-09-01');
+        $class7c = $this->createClass($this->year, '7c');
+        $this->assertSame(200, $this->post('/api/classes/' . $class7c . '/archive')['status']);
+        $this->createClass($this->createYear('2091-08-01', '2092-07-31'), '8a');
+
+        $r = $this->request('GET', self::URI . '/' . $id . '/change-targets', null, $this->manager);
+
+        $this->assertSame(200, $r['status'], $r['body']);
+        $this->assertSame([$this->class7b], array_column($r['json']['classes'], 'id'), 'nur nicht archivierte andere Klassen desselben Schuljahres');
+        $this->assertSame(403, $this->request('GET', '/api/classes/selectable', null, $this->manager)['status'], 'ohne classes.view');
+        $this->assertSame(403, $this->request('GET', self::URI . '/' . $id . '/change-targets', null, $this->viewer)['status']);
+        $this->assertSame([404, 'class_membership_not_found'], [$this->request('GET', self::URI . '/nope/change-targets')['status'], $this->request('GET', self::URI . '/nope/change-targets')['json']['code']]);
+    }
+
     public function testHistorieDerSchuelerinDieNeuesteZuerst(): void
     {
         $id = $this->added($this->anna, $this->class7a, '2090-09-01', uri: self::DATED, today: self::TODAY);

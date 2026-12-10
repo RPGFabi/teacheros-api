@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TeacherOS\Modules\ClassMemberships;
 
+use TeacherOS\Modules\Classes\Classes;
+use TeacherOS\Modules\Classes\SchoolClass;
 use TeacherOS\Modules\SchoolYears\SchoolYear;
 use TeacherOS\Modules\SchoolYears\SchoolYears;
 use TeacherOS\Modules\Students\StudentActivity;
@@ -32,11 +34,11 @@ use TeacherOS\Shared\Uuid;
  * einem geplanten Austritt nicht ueber dessen Stichtag hinaus ({@see StudentActivity}, Ticket #75); beim Austritt selbst enden die
  * Mitgliedschaften ueber {@see ClassMembershipsLeaveHandler}.
  *
- * Sperren (wegen `innodb_snapshot_isolation` vor dem ersten nicht sperrenden Lesen): erst die Schueler/in (Anlegen, Wechsel; so
- * laufen gleichzeitige Anfragen fuer dieselbe Schueler/in und ihr Austritt nacheinander), dann die Mitgliedschaft (Beenden, Loeschen,
- * Wechsel), dann die eine Klasse, der jemand neu angehoeren soll, und gemeinsam ihr Schuljahr (ein gleichzeitiges Aendern des
- * Schuljahres sieht die neue Mitgliedschaft). Der Austritt sperrt in derselben Reihenfolge (Schueler/in, dann ihre Mitgliedschaften).
- * Das Audit haelt nur Kennungen und Tage fest, nie Namen.
+ * Sperren (wegen `innodb_snapshot_isolation` vor dem ersten nicht sperrenden Lesen): erst die Schueler/in (immer; so laufen
+ * gleichzeitige Anfragen fuer dieselbe Schueler/in, ihr Austritt und das Anlegen einer Fachgruppenmitgliedschaft, das dieselbe
+ * Sperre nimmt, nacheinander), dann die Mitgliedschaft (Beenden, Loeschen, Wechsel), dann die eine Klasse, der jemand neu angehoeren
+ * soll, und gemeinsam ihr Schuljahr (ein gleichzeitiges Aendern des Schuljahres sieht die neue Mitgliedschaft). Der Austritt sperrt
+ * in derselben Reihenfolge (Schueler/in, dann ihre Mitgliedschaften). Das Audit haelt nur Kennungen und Tage fest, nie Namen.
  */
 final class ClassMemberships
 {
@@ -51,6 +53,8 @@ final class ClassMemberships
         private readonly AuditLog $audit = new AuditLog(),
         private readonly AssignmentRules $rules = new AssignmentRules(new SystemClock()),
         private readonly StudentActivity $activity = new StudentActivity(),
+        private readonly Classes $classes = new Classes(),
+        private readonly ClassMembershipChangeGuards $changeGuards = new ClassMembershipChangeGuards(),
     ) {
         $this->kind = ClassMembershipKind::get();
         $this->assignments = $assignments ?? new AssignmentRepository($this->kind);
@@ -72,6 +76,32 @@ final class ClassMemberships
     {
         $this->assignments->parent($classId) ?? throw $this->kind->parentNotFound();
         return $this->present($this->repository->membersOn($classId, $day));
+    }
+
+    /**
+     * Die Mitgliedschaften der Klasse, die erst nach dem Tag $day beginnen (die Liste zum Datum zeigt sie noch nicht), nach Beginn.
+     *
+     * @return list<ClassMembershipView>
+     * @throws CodedException `class_not_found` (404)
+     */
+    public function upcomingIn(string $classId, string $day): array
+    {
+        $this->assignments->parent($classId) ?? throw $this->kind->parentNotFound();
+        return $this->present($this->repository->upcomingIn($classId, $day));
+    }
+
+    /**
+     * Die Klassen, in die die Schueler/in der Mitgliedschaft $id wechseln kann: die nicht archivierten Klassen desselben
+     * Schuljahres ohne die bisherige. Gehoert zum Klassenwechsel und braucht deshalb nur dessen Recht, nicht `classes.view`.
+     *
+     * @return list<SchoolClass>
+     * @throws CodedException `class_membership_not_found` (404)
+     */
+    public function changeTargets(string $id): array
+    {
+        $row = $this->assignments->find($id) ?? throw $this->kind->notFound();
+        $class = $this->assignments->parent($row['parent_id']) ?? throw new \LogicException('Die Klasse der Mitgliedschaft fehlt.');
+        return array_values(array_filter($this->classes->selectable($class['school_year_id']), static fn (SchoolClass $c): bool => $c->id !== $row['parent_id']));
     }
 
     /**
@@ -112,13 +142,17 @@ final class ClassMemberships
      * Beendet eine Mitgliedschaft; ohne `$endsOn` heute. Nie rueckwirkend ({@see AssignmentRules::ended()}).
      *
      * @throws CodedException `class_membership_not_found` (404), `assignment_ended` (409), `assignment_applied` (409), `invalid_validity` (422), `invalid_request` (400)
+     *     oder der Einwand eines {@see ClassMembershipChangeGuard} (409)
      */
     public function end(Actor $actor, string $id, mixed $endsOn): ClassMembershipView
     {
-        $this->inTransaction(function () use ($actor, $id, $endsOn): void {
+        $studentId = $this->studentOf($id);
+        $this->inTransaction(function () use ($actor, $id, $endsOn, $studentId): void {
+            $this->students->lock($studentId) ?? throw $this->kind->notFound();
             $row = $this->lockedMembership($id);
             $validity = $this->rules->ended($this->yearOfClass($row['parent_id']), self::assignment($row), $endsOn);
             $this->assignments->updateUntil($id, (string) $validity->validUntil);
+            $this->changeGuards->assertAllowed($row['member_id'], (string) $validity->validUntil);
             $this->audit->record($actor, $this->kind->auditEnded, $this->kind->objectType, $id, self::context($row['parent_id'], $row['member_id'], $validity));
         });
         return $this->view($id);
@@ -127,15 +161,18 @@ final class ClassMemberships
     /**
      * Loescht eine Mitgliedschaft, die noch nie gegolten hat (Beginn in der Zukunft).
      *
-     * @throws CodedException `class_membership_not_found` (404), `assignment_applied` (409)
+     * @throws CodedException `class_membership_not_found` (404), `assignment_applied` (409) oder der Einwand eines {@see ClassMembershipChangeGuard} (409)
      */
     public function delete(Actor $actor, string $id): void
     {
-        $this->inTransaction(function () use ($actor, $id): void {
+        $studentId = $this->studentOf($id);
+        $this->inTransaction(function () use ($actor, $id, $studentId): void {
+            $this->students->lock($studentId) ?? throw $this->kind->notFound();
             $row = $this->lockedMembership($id);
             $assignment = self::assignment($row);
             $this->rules->assertDeletable($assignment);
             $this->assignments->delete($id);
+            $this->changeGuards->assertAllowed($row['member_id'], $assignment->validity->validFrom);
             $this->audit->record($actor, $this->kind->auditDeleted, $this->kind->objectType, $id, self::context($row['parent_id'], $row['member_id'], $assignment->validity));
         });
     }
@@ -148,14 +185,13 @@ final class ClassMemberships
      * @return array{0:ClassMembershipView,1:ClassMembershipView} die beendete und die neue Mitgliedschaft
      * @throws CodedException `class_membership_not_found` (404), `class_not_found` (404), `class_archived` (409), `invalid_request` (400),
      *     `class_change_same_class` (422), `class_change_other_school_year` (422), `change_date_in_past` (422), `invalid_validity` (422),
-     *     `student_inactive` (409), `membership_after_leave` (422), `class_membership_overlap` (409)
+     *     `student_inactive` (409), `membership_after_leave` (422), `class_membership_overlap` (409) oder der Einwand eines
+     *     {@see ClassMembershipChangeGuard} (409)
      */
     public function change(Actor $actor, string $id, string $classId, mixed $changesOn): array
     {
         $newId = Uuid::v4();
-        // Die Schueler/in einer Mitgliedschaft aendert sich nie; sie wird vor der Transaktion gelesen, damit die Sperren in der
-        // Reihenfolge Schueler/in, Mitgliedschaft genommen werden (wie beim Austritt).
-        $studentId = ($this->assignments->find($id) ?? throw $this->kind->notFound())['member_id'];
+        $studentId = $this->studentOf($id);
         $this->inTransaction(function () use ($actor, $id, $classId, $changesOn, $newId, $studentId): void {
             $this->students->lock($studentId) ?? throw $this->kind->notFound();
             $row = $this->lockedMembership($id);
@@ -172,6 +208,7 @@ final class ClassMemberships
             $this->assertFree($year, $studentId, $next, exceptId: $id);
             $this->assignments->updateUntil($id, (string) $shortened->validUntil);
             $this->assignments->insert($newId, $classId, $studentId, $next);
+            $this->changeGuards->assertAllowed($studentId, $next->validFrom);
             $this->audit->record($actor, AuditLog::CLASS_MEMBERSHIP_CHANGED, $this->kind->objectType, $newId, [
                 'student_id' => $studentId,
                 'from_membership_id' => $id,
@@ -225,6 +262,17 @@ final class ClassMemberships
     private static function context(string $classId, string $studentId, Validity $validity): array
     {
         return ['class_id' => $classId, 'student_id' => $studentId, ...$validity->toArray()];
+    }
+
+    /**
+     * Die Schueler/in einer Mitgliedschaft; sie aendert sich nie und wird deshalb vor der Transaktion gelesen, damit die Sperren in
+     * der Reihenfolge Schueler/in, Mitgliedschaft genommen werden (wie beim Austritt).
+     *
+     * @throws CodedException `class_membership_not_found` (404)
+     */
+    private function studentOf(string $id): string
+    {
+        return ($this->assignments->find($id) ?? throw $this->kind->notFound())['member_id'];
     }
 
     /**

@@ -189,7 +189,7 @@ final class TeachingGroupMembershipsEndpointsTest extends TestCase
             $this->assertSame(403, $this->post(self::URI . '/' . $id . '/delete', [], $sub)['status']);
         }
         $this->assertSame(201, $this->add($this->ben, sub: $this->manager)['status']);
-        $this->assertSame(201, $this->fromClass($this->class7a, '2090-10-01', sub: $this->manager)['status']);
+        $this->assertSame(200, $this->fromClass($this->class7a, '2090-10-01', sub: $this->manager)['status'], 'erlaubt; alle schon Mitglied, also nichts angelegt');
     }
 
     public function testModulpruefungLaeuftVorDerRechtepruefung(): void
@@ -292,6 +292,45 @@ final class TeachingGroupMembershipsEndpointsTest extends TestCase
 
         $this->assertNull($this->app->teachingGroupMemberships()[0]['valid_until']);
         $this->assertSame([$id], array_column($this->members(on: '2091-03-01')['json']['teaching_group_memberships'], 'id'));
+    }
+
+    public function testKlassenmitgliedschaftAnDerEineKuenftigeFachgruppenmitgliedschaftHaengtLaesstSichNichtVerkuerzen(): void
+    {
+        $dated = '/api/test/dated-class-memberships';
+        $cm = $this->ok($this->post($dated, ['class_id' => $this->class7a, 'student_id' => $this->anna], null, self::TODAY))['class_membership']['id'];
+        $this->added($this->anna, from: '2091-02-01', uri: self::DATED, today: self::TODAY);
+
+        $r = $this->post($dated . '/' . $cm . '/change', ['class_id' => $this->class7c, 'changes_on' => '2091-01-15'], null, self::TODAY);
+        $this->assertSame([409, 'class_membership_has_teaching_group_memberships'], [$r['status'], $r['json']['code']], $r['body']);
+        $this->assertStringContainsString('2091-02-01', $r['json']['error']);
+        $r = $this->post($dated . '/' . $cm . '/end', ['ends_on' => '2091-01-31'], null, self::TODAY);
+        $this->assertSame([409, 'class_membership_has_teaching_group_memberships'], [$r['status'], $r['json']['code']], $r['body']);
+        $this->assertCount(1, $this->app->classMemberships(), 'nichts geschrieben');
+        $this->assertNull($this->app->classMemberships()[0]['valid_until']);
+
+        $this->ok($this->post($dated . '/' . $cm . '/end', ['ends_on' => '2091-02-01'], null, self::TODAY), 200);
+    }
+
+    public function testKlassenwechselInEineAndereKlasseDerFachgruppeIstErlaubt(): void
+    {
+        $dated = '/api/test/dated-class-memberships';
+        $cm = $this->ok($this->post($dated, ['class_id' => $this->class7a, 'student_id' => $this->anna], null, self::TODAY))['class_membership']['id'];
+        $this->added($this->anna, from: '2091-02-01', uri: self::DATED, today: self::TODAY);
+
+        $this->ok($this->post($dated . '/' . $cm . '/change', ['class_id' => $this->class7b, 'changes_on' => '2091-01-15'], null, self::TODAY));
+    }
+
+    public function testKommendeKlassenmitgliedschaftMitFachgruppenmitgliedschaftLaesstSichNichtLoeschen(): void
+    {
+        $dated = '/api/test/dated-class-memberships';
+        $cm = $this->ok($this->post($dated, ['class_id' => $this->class7a, 'student_id' => $this->ben, 'starts_on' => '2091-01-01'], null, self::TODAY))['class_membership']['id'];
+        $tg = $this->added($this->ben, from: '2091-01-01', uri: self::DATED, today: self::TODAY);
+
+        $r = $this->post($dated . '/' . $cm . '/delete', [], null, self::TODAY);
+        $this->assertSame([409, 'class_membership_has_teaching_group_memberships'], [$r['status'], $r['json']['code']], $r['body']);
+
+        $this->ok($this->post(self::DATED . '/' . $tg . '/delete', [], null, self::TODAY), 200);
+        $this->ok($this->post($dated . '/' . $cm . '/delete', [], null, self::TODAY), 200);
     }
 
     public function testEinerArchiviertenFachgruppeWirdNiemandZugeordnetLaufendeBleiben(): void
@@ -433,7 +472,7 @@ final class TeachingGroupMembershipsEndpointsTest extends TestCase
         $r = $this->fromClass($this->class7c, '2090-10-01');
         $this->assertSame([422, 'class_not_in_teaching_group'], [$r['status'], $r['json']['code']], $r['body']);
         $this->assertSame('validity_outside_school_year', $this->fromClass($this->class7a, '2091-08-01')['json']['code']);
-        $this->assertSame([], $this->ok($this->fromClass($this->class7a, '2090-10-01'))['added'], 'leere Klasse');
+        $this->assertSame([], $this->ok($this->fromClass($this->class7a, '2090-10-01'), 200)['added'], 'leere Klasse: nichts angelegt, also 200');
         $this->assertSame([], $this->app->teachingGroupMemberships());
     }
 
@@ -454,6 +493,37 @@ final class TeachingGroupMembershipsEndpointsTest extends TestCase
         $r = $this->members(uri: self::DATED, today: '2090-12-31');
         $this->assertSame('2090-12-31', $r['json']['on'], 'ohne Datum heute');
         $this->assertSame(['Albers', 'Zander'], $this->names($r));
+    }
+
+    public function testMitgliederlisteNenntDieErstSpaeterBeginnendenGetrennt(): void
+    {
+        $this->inClass($this->anna, $this->class7a);
+        $this->inClass($this->ben, $this->class7b);
+        $this->added($this->anna, from: '2090-09-01');
+        $later = $this->added($this->ben, from: '2091-01-01');
+
+        $r = $this->members(on: '2090-12-01');
+        $this->assertSame(['Zander'], $this->names($r), $r['body']);
+        $this->assertSame([$later], array_column($r['json']['upcoming'], 'id'));
+        $this->assertSame([], $this->ok($this->members(on: '2091-01-01'), 200)['upcoming']);
+    }
+
+    public function testFachgruppeUndSchuelerinZugleichSind400(): void
+    {
+        $r = $this->request('GET', self::URI . '?teaching_group_id=' . $this->group . '&student_id=' . $this->anna);
+        $this->assertSame([400, 'invalid_request'], [$r['status'], $r['json']['code']], $r['body']);
+        $r = $this->request('GET', self::URI . '?student_id=');
+        $this->assertSame([400, 'invalid_request'], [$r['status'], $r['json']['code']], $r['body']);
+    }
+
+    public function testSammelhinzufuegenOhneNeueMitgliedschaftIst200(): void
+    {
+        $this->inClass($this->anna, $this->class7a);
+        $this->added($this->anna, from: '2090-09-01');
+
+        $result = $this->ok($this->fromClass($this->class7a, '2090-10-01'), 200);
+        $this->assertSame([], $result['added']);
+        $this->assertSame([$this->anna], array_column(array_column($result['skipped'], 'student'), 'id'));
     }
 
     public function testFachgruppenDerSchuelerinDieNeuesteZuerst(): void
@@ -518,8 +588,9 @@ final class TeachingGroupMembershipsEndpointsTest extends TestCase
     {
         $this->inClass($this->anna, $this->class7a, '2090-10-01');
         $id = $this->added($this->anna, from: '2090-10-01');
-        $classMembership = $this->app->classMemberships()[0]['id'];
-        $this->ok($this->post('/api/class-memberships/' . $classMembership . '/delete'), 200);
+        // Nur die Fachgruppenmitgliedschaft soll die Schueler/in halten: die Klassenmitgliedschaft direkt entfernen (ueber die API
+        // verhindert das jetzt der Einwand der Fachgruppenmitgliedschaften).
+        $this->app->pdo()->exec('DELETE FROM `class_memberships`');
 
         $r = $this->post('/api/students/' . $this->anna . '/delete');
         $this->assertSame([409, 'student_linked'], [$r['status'], $r['json']['code']], $r['body']);
@@ -543,7 +614,7 @@ final class TeachingGroupMembershipsEndpointsTest extends TestCase
     {
         $this->inClass($this->anna, $this->class7a, '2090-09-01', '2091-07-31');
         $this->added($this->anna, from: '2090-10-01');
-        $this->ok($this->post('/api/class-memberships/' . $this->app->classMemberships()[0]['id'] . '/delete'), 200);
+        $this->app->pdo()->exec('DELETE FROM `class_memberships`'); // direkt: ueber die API verhindert das der Einwand der Fachgruppenmitgliedschaften
 
         $r = $this->post('/api/school-years/' . $this->year . '/update', ['starts_on' => '2090-09-01', 'ends_on' => '2091-03-31'], null, '2091-06-15');
         $this->assertSame([409, 'school_year_has_teaching_group_memberships'], [$r['status'], $r['json']['code']], $r['body']);
@@ -585,7 +656,7 @@ final class TeachingGroupMembershipsEndpointsTest extends TestCase
         $this->assertSame(201, $this->add($this->anna, from: '2090-09-01', until: '2090-09-30', uri: self::DATED, today: '2090-12-01')['status'], 'rueckwirkend vor dem Austritt');
     }
 
-    public function testSammelhinzufuegenUeberspringtWerNichtAktivIst(): void
+    public function testSammelhinzufuegenBeiGeplantemAustrittBisZumStichtag(): void
     {
         $this->inClass($this->anna, $this->class7a);
         $this->inClass($this->ben, $this->class7a);
@@ -593,8 +664,25 @@ final class TeachingGroupMembershipsEndpointsTest extends TestCase
 
         $result = $this->ok($this->fromClass($this->class7a, uri: self::DATED, today: self::TODAY));
 
+        $ends = [];
+        foreach ($result['added'] as $m) {
+            $ends[$m['student']['last_name']] = $m['ends_on'];
+        }
+        $this->assertSame(['Albers' => null, 'Zander' => '2091-01-31'], $ends);
+        $this->assertSame([], $result['skipped']);
+    }
+
+    /** Nach einem wirksamen Austritt gehoert die Schueler/in der Klasse nicht mehr an (ihre Mitgliedschaft endete am Stichtag). */
+    public function testSammelhinzufuegenNachWirksamemAustrittOhneAusgetretene(): void
+    {
+        $this->inClass($this->anna, $this->class7a);
+        $this->inClass($this->ben, $this->class7a);
+        $this->ok($this->leave($this->anna, self::TODAY), 200);
+
+        $result = $this->ok($this->fromClass($this->class7a, on: '2090-12-01', uri: self::DATED, today: '2090-12-01'));
+
         $this->assertSame(['Albers'], array_map(static fn (array $m): string => $m['student']['last_name'], $result['added']));
-        $this->assertSame([['student' => ['id' => $this->anna, 'first_name' => 'Anna', 'last_name' => 'Zander'], 'reason' => 'membership_after_leave']], $result['skipped']);
+        $this->assertSame([], $result['skipped']);
     }
 
     public function testAustrittBeendetLaufendeUndLoeschtSpaetereFachgruppenmitgliedschaften(): void

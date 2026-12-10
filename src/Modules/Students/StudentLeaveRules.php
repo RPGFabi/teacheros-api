@@ -137,6 +137,17 @@ final class StudentLeaveRules
         }
     }
 
+    /**
+     * Der Stichtag eines geplanten (noch nicht wirksamen) Austritts oder null.
+     *
+     * @param list<StudentLeave> $leaves
+     */
+    public function plannedLastDay(array $leaves): ?string
+    {
+        $open = self::open($leaves);
+        return $open !== null && $open->lastDay >= $this->clock->today() ? $open->lastDay : null;
+    }
+
     /** @param list<StudentLeave> $leaves der Austritt ohne Rueckkehr, falls es einen gibt (immer der letzte) */
     private static function open(array $leaves): ?StudentLeave
     {

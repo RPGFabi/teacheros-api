@@ -6,6 +6,7 @@ namespace TeacherOS\Modules\TeachingGroupMemberships;
 
 use TeacherOS\Bootstrap\ApiRouter;
 use TeacherOS\Bootstrap\ModuleRegistration;
+use TeacherOS\Modules\ClassMemberships\ClassMembershipChangeGuards;
 use TeacherOS\Modules\SchoolYears\SchoolYearGuards;
 use TeacherOS\Modules\Students\StudentActivity;
 use TeacherOS\Modules\Students\StudentLeaveHandlers;
@@ -23,9 +24,10 @@ use TeacherOS\Shared\Extension\ExtensionPoints;
  * Schuljahres, aus dem Mitgliedschaften herausfielen oder dessen neues Ende gegoltene Tage kuerzte ({@see AssignmentSchoolYearGuard}),
  * die Verknuepfungen "Fachgruppe mit Mitgliedern" ({@see TeachingGroupMembershipsLinkGuard}, nur archivieren) und "Schueler/in mit
  * Mitgliedschaft" ({@see TeachingGroupMembershipsStudentLinkGuard}, nicht loeschen) und der Einwand gegen das Entfernen einer Klasse,
- * aus der Mitglieder kommen ({@see TeachingGroupMembershipsClassRemovalGuard}). Beim Austritt enden die Mitgliedschaften ueber
- * {@see TeachingGroupMembershipsLeaveHandler} (Ticket #75). Ein Schuljahr mit Mitgliedschaften hat Fachgruppen
- * und laesst sich deshalb schon nicht loeschen (`TeachingGroupsSchoolYearGuard`).
+ * aus der Mitglieder kommen ({@see TeachingGroupMembershipsClassRemovalGuard}), und der Einwand gegen das Beenden, Loeschen oder
+ * Wechseln einer Klassenmitgliedschaft, an der eine kuenftige Mitgliedschaft haengt ({@see TeachingGroupMembershipsClassChangeGuard}).
+ * Beim Austritt enden die Mitgliedschaften ueber {@see TeachingGroupMembershipsLeaveHandler} (Ticket #75). Ein Schuljahr mit
+ * Mitgliedschaften hat Fachgruppen und laesst sich deshalb schon nicht loeschen (`TeachingGroupsSchoolYearGuard`).
  */
 final class TeachingGroupMembershipsModule implements ModuleRegistration
 {
@@ -36,6 +38,7 @@ final class TeachingGroupMembershipsModule implements ModuleRegistration
         $points->get(StudentLinkGuards::class)->register(new TeachingGroupMembershipsStudentLinkGuard());
         $points->get(TeachingGroupClassRemovalGuards::class)->register(new TeachingGroupMembershipsClassRemovalGuard());
         $points->get(StudentLeaveHandlers::class)->register(new TeachingGroupMembershipsLeaveHandler());
+        $points->get(ClassMembershipChangeGuards::class)->register(new TeachingGroupMembershipsClassChangeGuard());
         TeachingGroupMembershipRoutes::register($router, $this->controller($points));
     }
 
