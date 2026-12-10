@@ -349,7 +349,7 @@ final class TeachingEndpointsTest extends TestCase
         $this->assertContains('teaching.view', $roleHas());
         $audit = array_values(array_filter($this->app->auditLog(), static fn (array $e): bool => $e['action'] === 'role.updated'));
         $this->assertCount(1, $audit);
-        $this->assertSame(['role' => 'lehrkraft', 'added' => 'teaching.view'], json_decode($audit[0]['context'], true));
+        $this->assertSame(['role' => 'lehrkraft', 'name' => 'Lehrkraft', 'added' => 'teaching.view'], json_decode($audit[0]['context'], true));
 
         $this->app->assignRole($this->withoutRight, 'lehrkraft');
         $this->lead($this->withoutRight, $this->class7a);
