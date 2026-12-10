@@ -156,6 +156,20 @@ final class AuditLog
     /** Eine Schüler/in ohne je eine Mitgliedschaft wurde endgültig gelöscht (Ticket #72); Objekt: Kennung, ohne Kontext. */
     public const STUDENT_DELETED = 'student.deleted';
 
+    // --- Klassenmitgliedschaften ---
+
+    /** Eine Schüler/in wurde Mitglied einer Klasse (Ticket #73); Objekt `class_membership`: Kennung der Mitgliedschaft, Kontext: class_id, student_id, starts_on (erster Tag), ends_on (letzter Tag einschließlich, null = offen). Keine Namen. */
+    public const CLASS_MEMBERSHIP_CREATED = 'class_membership.created';
+
+    /** Eine Klassenmitgliedschaft wurde beendet (Ticket #73); Objekt: Kennung, Kontext wie beim Anlegen, mit dem neuen Ende. */
+    public const CLASS_MEMBERSHIP_ENDED = 'class_membership.ended';
+
+    /** Eine noch nie gültige Klassenmitgliedschaft wurde gelöscht (Ticket #73); Objekt: Kennung, Kontext wie beim Anlegen. */
+    public const CLASS_MEMBERSHIP_DELETED = 'class_membership.deleted';
+
+    /** Klassenwechsel (Ticket #73), ein Eintrag für die ganze Handlung; Objekt `class_membership`: Kennung der neuen Mitgliedschaft, Kontext: student_id, from_membership_id, from_class_id, to_class_id, changes_on (erster Tag in der neuen Klasse). */
+    public const CLASS_MEMBERSHIP_CHANGED = 'class_membership.changed';
+
     /** @param array<string,scalar>|null $context */
     public function record(Actor $actor, string $action, string $objectType, string $objectId, ?array $context = null): void
     {

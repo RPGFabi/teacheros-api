@@ -7,9 +7,10 @@ namespace TeacherOS\Shared\Assignments;
 use Hoelzle\Core\Database\DB;
 
 /**
- * Liest und schreibt die Tabelle der Zuordnungen einer {@see AssignmentKind} (`teacher_assignments`, `class_leaders`) und
+ * Liest und schreibt die Tabelle der Zuordnungen einer {@see AssignmentKind} (`teacher_assignments`, `class_leaders`, `class_memberships`) und
  * sperrt das Elternobjekt (Fachgruppe, Klasse) und das Schuljahr. Regeln (Gueltigkeitszeitraum, Ueberschneidung, Obergrenze)
- * liegen in {@see AssignmentRules}. Die Zeilen tragen das Elternobjekt immer als `parent_id`, gleich fuer jede Art.
+ * liegen in {@see AssignmentRules}. Die Zeilen tragen das Elternobjekt immer als `parent_id` und
+ * das Mitglied (Lehrkraft, Schueler/in) als `member_id`, gleich fuer jede Art.
  */
 final class AssignmentRepository
 {
@@ -20,7 +21,7 @@ final class AssignmentRepository
     /**
      * Die Zuordnungen eines Elternobjekts, nach Beginn und Kennung.
      *
-     * @return list<array{id:string,parent_id:string,account_id:string,valid_from:string,valid_until:?string}>
+     * @return list<array{id:string,parent_id:string,member_id:string,valid_from:string,valid_until:?string}>
      */
     public function forParent(string $parentId): array
     {
@@ -32,7 +33,7 @@ final class AssignmentRepository
     /**
      * Eine Zuordnung; mit $lock innerhalb einer Transaktion fuer die Dauer der Aenderung gesperrt.
      *
-     * @return array{id:string,parent_id:string,account_id:string,valid_from:string,valid_until:?string}|null
+     * @return array{id:string,parent_id:string,member_id:string,valid_from:string,valid_until:?string}|null
      */
     public function find(string $id, bool $lock = false): ?array
     {
@@ -43,11 +44,11 @@ final class AssignmentRepository
     }
 
     /** @throws \PDOException wenn es das Elternobjekt nicht (mehr) gibt (Fremdschluessel, Fehler 1452) */
-    public function insert(string $id, string $parentId, string $accountId, Validity $validity): void
+    public function insert(string $id, string $parentId, string $memberId, Validity $validity): void
     {
         DB::getInstance()->prepare(
-            'INSERT INTO `' . $this->kind->table . '` (`id`, `' . $this->kind->parentColumn . '`, `account_id`, `valid_from`, `valid_until`) VALUES (:id, :parent, :account, :from, :until)'
-        )->execute(['id' => $id, 'parent' => $parentId, 'account' => $accountId, 'from' => $validity->validFrom, 'until' => $validity->validUntil]);
+            'INSERT INTO `' . $this->kind->table . '` (`id`, `' . $this->kind->parentColumn . '`, `' . $this->kind->memberColumn . '`, `valid_from`, `valid_until`) VALUES (:id, :parent, :member, :from, :until)'
+        )->execute(['id' => $id, 'parent' => $parentId, 'member' => $memberId, 'from' => $validity->validFrom, 'until' => $validity->validUntil]);
     }
 
     /** Setzt die Obergrenze (exklusiv); der Beginn bleibt. */
@@ -131,6 +132,6 @@ final class AssignmentRepository
 
     private function columns(): string
     {
-        return '`id`, `' . $this->kind->parentColumn . '` AS `parent_id`, `account_id`, `valid_from`, `valid_until`';
+        return '`id`, `' . $this->kind->parentColumn . '` AS `parent_id`, `' . $this->kind->memberColumn . '` AS `member_id`, `valid_from`, `valid_until`';
     }
 }

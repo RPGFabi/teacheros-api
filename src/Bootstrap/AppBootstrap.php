@@ -15,6 +15,7 @@ use TeacherOS\Modules\Accounts\AccountAccessController;
 use TeacherOS\Modules\Accounts\AccountsController;
 use TeacherOS\Modules\Accounts\OwnAccountController;
 use TeacherOS\Modules\ClassLeaders\ClassLeadersModule;
+use TeacherOS\Modules\ClassMemberships\ClassMembershipsModule;
 use TeacherOS\Modules\Classes\ClassesModule;
 use TeacherOS\Modules\Students\StudentsModule;
 use TeacherOS\Modules\Subjects\SubjectsModule;
@@ -110,7 +111,7 @@ final class AppBootstrap
         // Stammdaten (Spec #17, ebenfalls `core`): jedes Modul meldet seine Routen und seine Pruefungen an den Erweiterungspunkten
         // anderer Module selbst an (ModuleRegistration); hier steht nur die Liste. Neue Module kommen in diese Liste.
         $points = new ExtensionPoints();
-        foreach ([new SchoolYearsModule(), new ClassesModule(), new SubjectsModule(), new SchoolSettingsModule(), new TeachingGroupsModule(), new TeacherAssignmentsModule(), new ClassLeadersModule(), new StudentsModule()] as $module) {
+        foreach ([new SchoolYearsModule(), new ClassesModule(), new SubjectsModule(), new SchoolSettingsModule(), new TeachingGroupsModule(), new TeacherAssignmentsModule(), new ClassLeadersModule(), new StudentsModule(), new ClassMembershipsModule()] as $module) {
             $module->register($router, $points);
         }
 

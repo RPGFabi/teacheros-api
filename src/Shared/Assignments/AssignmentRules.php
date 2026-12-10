@@ -17,6 +17,8 @@ use TeacherOS\Shared\Exceptions\CodedException;
  *
  * - {@see self::validity()}: Gueltigkeitszeitraum aus der Eingabe, immer innerhalb des Schuljahres
  * - {@see self::assertCanAdd()}: keine Ueberschneidung derselben Lehrkraft, an keinem Tag mehr als die Obergrenze
+ * - {@see self::overlapsAny()}: Ueberschneidung mit bestehenden Zuordnungen desselben Mitglieds (auch ueber Elternobjekte hinweg)
+ * - {@see self::handover()}: Wechsel zum Stichtag, die bisherige Zuordnung endet am Vortag (Klassenwechsel, #73)
  * - {@see self::ended()}: Beenden, nie rueckwirkend, der Beginn bleibt
  * - {@see self::assertDeletable()}: Loeschen nur, was noch nie gegolten hat
  * - {@see self::status()}: kommend, laufend oder beendet
@@ -66,10 +68,8 @@ final class AssignmentRules
      */
     public function assertCanAdd(SchoolYear $year, Validity $validity, string $teacherId, array $existing, int $max): void
     {
-        foreach ($existing as $other) {
-            if ($other->teacherId === $teacherId && $other->validity->overlaps($validity, $year)) {
-                throw new CodedException('assignment_overlap', 409, 'Die Lehrkraft ist an diesen Tagen schon zugeordnet. Gültigkeitszeiträume derselben Lehrkraft dürfen sich nicht überschneiden.');
-            }
+        if ($this->overlapsAny($year, $validity, array_filter($existing, static fn (Assignment $other): bool => $other->memberId === $teacherId))) {
+            throw new CodedException('assignment_overlap', 409, 'Die Lehrkraft ist an diesen Tagen schon zugeordnet. Gültigkeitszeiträume derselben Lehrkraft dürfen sich nicht überschneiden.');
         }
         // Die Zahl gleichzeitiger Zuordnungen aendert sich nur an einem Beginn; es genuegt, den Beginn des neuen Gueltigkeitszeitraums
         // und jeden Beginn einer bestehenden Zuordnung darin zu pruefen.
@@ -85,6 +85,46 @@ final class AssignmentRules
                 throw new CodedException('assignment_limit_reached', 409, "An mindestens einem Tag des Gültigkeitszeitraums sind bereits {$simultaneous} Lehrkräfte zugleich zugeordnet; die Schule erlaubt höchstens {$max} (Schuleinstellung).");
             }
         }
+    }
+
+    /**
+     * Ueberschneidet sich der Gueltigkeitszeitraum an mindestens einem Tag mit einer der Zuordnungen $others (alle im Schuljahr
+     * $year)? Nacheinander ist erlaubt.
+     *
+     * @param iterable<Assignment> $others
+     */
+    public function overlapsAny(SchoolYear $year, Validity $validity, iterable $others): bool
+    {
+        foreach ($others as $other) {
+            if ($other->validity->overlaps($validity, $year)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Ein Wechsel zum Stichtag $changesOn (GLOSSARY.md: Klassenwechsel): Der Stichtag ist der erste Tag der neuen Zuordnung und liegt
+     * fruehestens heute; die bisherige Zuordnung endet am Vortag. Ist der Stichtag heute, endet sie gestern: die bewusste Ausnahme von
+     * "Ende fruehestens heute", denn heute gilt schon die neue. Die bisherige Zuordnung muss am Stichtag gelten und davor begonnen
+     * haben; die neue uebernimmt ihr Ende (offen bleibt offen).
+     *
+     * @return array{0:Validity,1:Validity} der verkuerzte bisherige und der neue Gueltigkeitszeitraum
+     * @throws CodedException `invalid_request` (400), `change_date_in_past` (422), `invalid_validity` (422)
+     */
+    public function handover(SchoolYear $year, Assignment $current, mixed $changesOn): array
+    {
+        $day = Validity::day($changesOn, 'den Stichtag');
+        if ($day < $this->clock->today()) {
+            throw new CodedException('change_date_in_past', 422, 'Der Stichtag liegt in der Vergangenheit. Er ist der erste Tag in der neuen Klasse und kann frühestens heute sein.');
+        }
+        if (!$current->validity->coversDay($day, $year)) {
+            throw new CodedException('invalid_validity', 422, 'Am Stichtag gilt die bisherige Mitgliedschaft nicht. Der Stichtag muss in ihrem Gültigkeitszeitraum liegen.');
+        }
+        if ($day === $current->validity->validFrom) {
+            throw new CodedException('invalid_validity', 422, 'Die bisherige Mitgliedschaft beginnt erst am Stichtag. Der Stichtag muss nach ihrem Beginn liegen.');
+        }
+        return [new Validity($current->validity->validFrom, $day), new Validity($day, $current->validity->validUntil)];
     }
 
     /**

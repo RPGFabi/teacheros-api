@@ -9,8 +9,8 @@ use TeacherOS\Shared\Exceptions\CodedException;
 
 /**
  * Woran eine Art von Zuordnung haengt (Strategie fuer {@see Assignments}, {@see AssignmentRepository},
- * {@see AssignmentSchoolYearGuard} und {@see AssignmentsController}): die Lehrkraft-Zuordnung an einer Fachgruppe oder die
- * Klassenleitung an einer Klasse. Alles, was sich zwischen beiden unterscheidet, steht hier und nur hier: Tabelle und
+ * {@see AssignmentSchoolYearGuard} und {@see AssignmentsController}): die Lehrkraft-Zuordnung an einer Fachgruppe, die
+ * Klassenleitung an einer Klasse oder die Klassenmitgliedschaft einer Schueler/in (#73). Alles, was sich zwischen beiden unterscheidet, steht hier und nur hier: Tabelle und
  * Spalte des Elternobjekts, Objektart und Namen der Audit-Eintraege, JSON-Schluessel, Fehlercodes samt Meldungen, Einwand
  * gegen das Aendern des Schuljahres und die Obergrenze aus den Schuleinstellungen. Die Regeln selbst ({@see AssignmentRules})
  * sind fuer beide gleich. Die Tabellen- und Spaltennamen sind feste Werte der Module, nie Eingabe.
@@ -18,13 +18,14 @@ use TeacherOS\Shared\Exceptions\CodedException;
 final class AssignmentKind
 {
     /**
-     * @param string $table Tabelle der Zuordnungen (Spalten `id`, $parentColumn, `account_id`, `valid_from`, `valid_until`)
+     * @param string $table Tabelle der Zuordnungen (Spalten `id`, $parentColumn, $memberColumn, `valid_from`, `valid_until`)
      * @param string $parentTable Tabelle des Elternobjekts (Spalten `id`, `school_year_id`, `archived_at`)
      * @param string $parentColumn Spalte der Zuordnung, die auf das Elternobjekt verweist; zugleich Schluessel in Query, Body und Ausgabe
      * @param string $objectType Objektart der Audit-Eintraege und Schluessel der einzelnen Zuordnung in der Antwort
      * @param string $collectionKey Schluessel der Liste in der Antwort
      * @param string $parentLabel Wie die Eingabepruefung das Elternobjekt nennt (Meldung `invalid_request`)
-     * @param \Closure(SchoolLimits):int $limit Obergrenze gleichzeitiger Zuordnungen je Elternobjekt
+     * @param (\Closure(SchoolLimits):int)|null $limit Obergrenze gleichzeitiger Zuordnungen je Elternobjekt; null = keine (Klassenmitgliedschaft)
+     * @param string $memberColumn Spalte des Mitglieds: das Konto der Lehrkraft (`account_id`) oder die Person der Schueler/in (`student_id`)
      */
     public function __construct(
         public readonly string $table,
@@ -45,13 +46,14 @@ final class AssignmentKind
         public readonly string $schoolYearCode,
         public readonly string $schoolYearOutsideMessage,
         public readonly string $schoolYearLossMessage,
-        private readonly \Closure $limit,
+        private readonly ?\Closure $limit = null,
+        public readonly string $memberColumn = 'account_id',
     ) {
     }
 
     public function maxPerParent(SchoolLimits $limits): int
     {
-        return ($this->limit)($limits);
+        return $this->limit === null ? PHP_INT_MAX : ($this->limit)($limits);
     }
 
     public function parentNotFound(): CodedException
