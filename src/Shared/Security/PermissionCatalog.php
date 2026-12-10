@@ -34,6 +34,7 @@ final class PermissionCatalog
     public const TEACHER_ASSIGNMENTS_MANAGE = 'teacher_assignments.manage';
     public const STUDENTS_VIEW = 'students.view';
     public const STUDENTS_MANAGE = 'students.manage';
+    public const TEACHING_VIEW = 'teaching.view';
 
     /**
      * Die drei Verwaltungsrechte (ADR 0002 B4). Wer eines hat, darf Rollen, Rechte-Katalog und
@@ -57,6 +58,7 @@ final class PermissionCatalog
     private const GROUP_ACCOUNTS = 'Konten';
     private const GROUP_ROLES = 'Rollen und Rechte';
     private const GROUP_MASTER_DATA = 'Stammdaten';
+    private const GROUP_TEACHING = 'Unterricht';
 
     /**
      * Katalogreihenfolge = Anzeigereihenfolge.
@@ -86,6 +88,7 @@ final class PermissionCatalog
             ['key' => self::TEACHER_ASSIGNMENTS_MANAGE, 'name' => 'Lehrkraft-Zuordnungen verwalten', 'group' => self::GROUP_MASTER_DATA],
             ['key' => self::STUDENTS_VIEW, 'name' => 'Schüler/innen ansehen', 'group' => self::GROUP_MASTER_DATA],
             ['key' => self::STUDENTS_MANAGE, 'name' => 'Schüler/innen verwalten', 'group' => self::GROUP_MASTER_DATA],
+            ['key' => self::TEACHING_VIEW, 'name' => 'Eigenen Unterricht einsehen', 'group' => self::GROUP_TEACHING],
         ];
     }
 

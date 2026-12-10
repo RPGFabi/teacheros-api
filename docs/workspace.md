@@ -594,6 +594,14 @@ Viertes Ticket der Spec #19 (Glossar: Austritt; Grilling #19 Q6, Q13, Q14, Q20, 
 - Code: `src/Modules/Students/StudentLeave*.php`, `StudentActivity.php`, `src/Modules/ClassMemberships/ClassMembershipsLeaveHandler.php`. Tests: `tests/Students/StudentLeavesEndpointsTest.php` (HTTP, mit `/api/test/dated-students` und `TEST_TODAY`), `tests/Students/StudentLeaveRulesTest.php`.
 - Web: im Detail der Schüler/in „Austritt“, „Austritt zurücknehmen“, „Rückkehr“ und die Historie; in der Liste der Filter aktiv/ausgetreten/alle.
 
+## Unterrichtszugang (Ticket #20)
+
+- **Was:** Modul `Teaching`, nur lesend: `GET /api/teaching` (heute gültige Klassenleitungen und Fachgruppen-Zuordnungen des eigenen Kontos mit Zeitraum, Schuljahr, Fach und Klassen der Fachgruppe; archivierte markiert), `GET /api/teaching/classes/:id/students` und `GET /api/teaching/teaching-groups/:id/students` (die heutigen Mitglieder: Kennung, Vor- und Nachname, heutige Klasse; nach Nachname).
+- **Prüfung:** Anmeldung → Modul `core` → Recht `teaching.view` → `TeachingAccessPolicy` (Erweiterung `Shared\Access\AccessPolicy`, ADR 0002 B6 Nachtrag #20). Die Policy kennt keine Rechte, deshalb hebt `*` ihre Ablehnung nicht auf. Abgelehnt ist `404 class_not_found`/`teaching_group_not_found`, gleich wie Unbekanntes.
+- **Gilt am Tag:** `valid_from` <= Tag und (`valid_until` > Tag oder offen und Tag im Schuljahr des Elternobjekts); dieselbe Bedingung für Zuordnungen und Mitgliedschaften. Der Tag kommt aus der Uhr der API (Tests: `/api/test/dated-teaching` mit `TEST_TODAY`).
+- **Recht:** `teaching.view` (Gruppe „Unterricht“); Migration 0030 gibt es einmalig der Standardrolle Lehrkraft (Audit `role.updated`, Akteur `cli`). Entzieht die Schule es, bleibt es entzogen.
+- **Web:** Menüpunkt „Mein Unterricht“ (`#/unterricht`, nur mit `teaching.view`).
+
 ## Typen und Namen für Schuljahr und Klasse (Ticket #69)
 
 Review-Reste aus #17, reines Refactoring: JSON-Antworten und Fehlercodes bleiben unverändert.

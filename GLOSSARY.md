@@ -136,6 +136,10 @@ _Avoid_: Lehrauftrag, Zuweisung, Unterrichtsverteilung
 Die Lehrkraft-Zuordnung einer Lehrkraft zu einer Klasse statt zu einer Fachgruppe, mit denselben Regeln für Gültigkeitszeitraum und Historie. Eine Klasse kann zugleich mehrere Klassenleitungen haben.
 _Avoid_: Klassenlehrer/in, Stammklassenleitung
 
+**Unterrichtszugang**:
+Was eine Lehrkraft über ihre eigenen, am heutigen Tag gültigen Zuordnungen sieht: die Klassen, die sie leitet, und die Fachgruppen, denen sie zugeordnet ist, jeweils mit den Schüler/innen, die heute dazugehören. Er endet mit der Zuordnung und gilt nicht im Voraus; Verwaltungsrechte erweitern ihn nicht.
+_Avoid_: Lehrersicht, Zugriffsrecht, Klassenzugriff
+
 **Gültigkeitszeitraum**:
 Die Kalendertage vom ersten bis einschließlich zum letzten Tag, an denen eine Zuordnung oder Mitgliedschaft gilt; ein offenes Ende heißt „bis zum Ende des Schuljahres“. Der Zeitraum liegt immer innerhalb des Schuljahres der Fachgruppe bzw. Klasse.
 _Avoid_: Laufzeit, Periode, Zeitraum
