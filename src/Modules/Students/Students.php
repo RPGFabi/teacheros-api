@@ -41,6 +41,7 @@ final class Students
         private readonly StudentLeaveHandlers $leaveHandlers = new StudentLeaveHandlers(),
         private readonly StudentLeaveRepository $leaves = new StudentLeaveRepository(),
         Clock $clock = new SystemClock(),
+        private readonly StudentLeaveWarnings $leaveWarnings = new StudentLeaveWarnings(),
     ) {
         $this->rules = new StudentLeaveRules($clock);
     }
@@ -79,6 +80,19 @@ final class Students
     public function leavesOf(Student $student): array
     {
         return $this->leaves->ofStudent($student->id);
+    }
+
+    /**
+     * Hinweise vor dem Austritt (Ticket #89), die Module ueber {@see StudentLeaveWarnings} melden, z. B. die Zahl noch ausgeliehener
+     * Buecher. Sie blockieren den Austritt nie; ohne Anmeldung ist die Liste leer.
+     *
+     * @return list<array{code:string,message:string,count:int}>
+     * @throws CodedException `student_not_found` (404)
+     */
+    public function leaveWarnings(string $id): array
+    {
+        $this->get($id);
+        return $this->leaveWarnings->warningsFor($id);
     }
 
     /**

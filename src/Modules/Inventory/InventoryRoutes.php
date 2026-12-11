@@ -42,6 +42,9 @@ final class InventoryRoutes
             // --- Stufe 3 (Ticket #88): Buchtitel, Exemplare, Etiketten. Hier einhaengen.
             ...BookRoutes::sections($services),
 
+            // --- Stufe 4 (Ticket #89): Ausgabe und Rueckgabe per Scan. Hier einhaengen.
+            ...LoanRoutes::sections($services),
+
         ];
     }
 }

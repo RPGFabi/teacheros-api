@@ -23,9 +23,10 @@ use TeacherOS\Shared\Security\StandardRoles;
  *   (`view`), entnimmt aber nur nach der Entnahme-Einstellung oder als Verantwortliche/r und pflegt den Inhalt nur dort, wo es
  *   selbst verantwortlich ist (Feinschnitt zu #85). Schreiben in einen nur verwalteten Bereich ist deshalb 403, nicht 404.
  * - Das Recht `inventory.view` spielt hier keine Rolle: die Route prueft das Recht, diese Policy das Objekt.
- * - Spaetere Stufen, die Strengeres als `view` brauchen, duerfen `inventory.manage` NICHT mitzaehlen (Ausleihen in Stufe 4 sehen
- *   nur die Verantwortlichen der Buecherverwaltung und Klassenleitungen). Dafuer wird hier eine eigene Aktion ergaenzt, die auf
- *   `$member` (Zugehoerigkeit ohne die Verwaltungssicht) statt auf `$view` aufbaut; `view` bleibt die weite Sicht.
+ * - `loans` (Ticket #89, Source of Truth 17.17 Nr. 9): wer welches Buch hat, sieht von den Konten des Bereichs nur, wer ihn
+ *   verantwortet. Die Aktion baut auf der Verantwortung (`$manager`) auf, nicht auf `$view`: weder `inventory.manage` noch die
+ *   Sicht auf die Buecherverwaltung noch das Entnahmerecht geben sie. Die Klassenleitung sieht Ausleihen der eigenen Klasse, das ist
+ *   keine Frage des Bereichs und steht in {@see LoanAccess}.
  *
  * Zuordnungen haben hier keinen Tag (anders als im Unterrichtszugang), `$day` ist deshalb ohne Wirkung.
  */
@@ -34,6 +35,7 @@ final class InventoryAccessPolicy implements AccessPolicy
     public const VIEW = 'view';
     public const WITHDRAW = 'withdraw';
     public const MANAGE_CONTENT = 'manage_content';
+    public const LOANS = 'loans';
     public const AREA_RESOURCE = 'inventory_area';
 
     /** @var \Closure(string):bool|null Hat das Konto `inventory.manage` (wirksam, auch ueber Wildcard)? */
@@ -56,7 +58,7 @@ final class InventoryAccessPolicy implements AccessPolicy
 
     public function allows(string $accountId, string $action, ResourceRef $resource, string $day): bool
     {
-        return $resource->type === self::AREA_RESOURCE && ($this->actionsByArea($accountId)[$resource->id][$action] ?? false);
+        return $resource->type === self::AREA_RESOURCE && ($this->allActionsByArea($accountId)[$resource->id][$action] ?? false);
     }
 
     public function allowedIds(string $accountId, string $action, string $resourceType, string $day): array
@@ -65,7 +67,7 @@ final class InventoryAccessPolicy implements AccessPolicy
             return [];
         }
         $ids = [];
-        foreach ($this->actionsByArea($accountId) as $areaId => $actions) {
+        foreach ($this->allActionsByArea($accountId) as $areaId => $actions) {
             if ($actions[$action] ?? false) {
                 $ids[] = $areaId;
             }
@@ -76,9 +78,18 @@ final class InventoryAccessPolicy implements AccessPolicy
     /**
      * Was das Konto in jedem Bereich darf, in einem Durchgang (fuer Listen mit den Rechten je Bereich).
      *
-     * @return array<string,array{view:bool,withdraw:bool,manage_content:bool}> nach Bereich
+     * @return array<string,array{view:bool,withdraw:bool,manage_content:bool}> nach Bereich (ohne `loans`: das ist keine Angabe fuer die Anzeige)
      */
     public function actionsByArea(string $accountId): array
+    {
+        return array_map(
+            static fn (array $a): array => [self::VIEW => $a[self::VIEW], self::WITHDRAW => $a[self::WITHDRAW], self::MANAGE_CONTENT => $a[self::MANAGE_CONTENT]],
+            $this->allActionsByArea($accountId),
+        );
+    }
+
+    /** @return array<string,array{view:bool,withdraw:bool,manage_content:bool,loans:bool}> */
+    private function allActionsByArea(string $accountId): array
     {
         $managed = array_flip($this->areas->areaIdsOfAccount('managers', $accountId));
         $selected = array_flip($this->areas->areaIdsOfAccount('selected', $accountId));
@@ -99,6 +110,7 @@ final class InventoryAccessPolicy implements AccessPolicy
                 // Die Verwaltungssicht allein berechtigt nicht zur Entnahme: nur Zugehoerigkeit und Einstellung.
                 self::WITHDRAW => $manager || ($member && $matches($area->withdrawal)),
                 self::MANAGE_CONTENT => $manager,
+                self::LOANS => $manager,
             ];
         }
         return $actions;

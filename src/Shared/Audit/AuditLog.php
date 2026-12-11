@@ -258,11 +258,20 @@ final class AuditLog
     /** Ein nie bebuchter Bestand wurde endgueltig geloescht (Ticket #86); Objekt: Kennung, Kontext: area_id, name. */
     public const INVENTORY_STOCK_DELETED = 'inventory_stock.deleted';
 
-    /** Ein Schaden wurde gemeldet (Ticket #87); Objekt `inventory_damage`: Kennung, Kontext: area_id, subject_kind (`item`, spaeter `copy`), subject_id, day, bei einer Ausleihe loan_id. Der Text steht nicht im Protokoll. */
+    /** Ein Schaden wurde gemeldet (Ticket #87); Objekt `inventory_damage`: Kennung, Kontext: area_id, subject_kind (immer `item`, auch ein Exemplar ist ein Einzelstueck), subject_id, day, bei einer Ausleihe loan_id. Der Text steht nicht im Protokoll. */
     public const INVENTORY_DAMAGE_REPORTED = 'inventory_damage.reported';
 
     /** Ein Schaden wurde als repariert markiert (Ticket #87); Objekt: Kennung, Kontext: area_id, subject_kind, subject_id, day. */
     public const INVENTORY_DAMAGE_REPAIRED = 'inventory_damage.repaired';
+
+    /** Ein Exemplar wurde ausgeliehen (Ticket #89); Objekt `inventory_loan`: Kennung, Kontext: area_id, item_id, student_id (nur die Kennung, kein Name). */
+    public const INVENTORY_LOAN_ISSUED = 'inventory_loan.issued';
+
+    /** Ein Exemplar wurde zurueckgegeben (Ticket #89); Objekt: Kennung, Kontext: area_id, item_id, student_id, damage_id (wenn bei der Rueckgabe ein Schaden gemeldet wurde; der Text steht nicht im Protokoll). */
+    public const INVENTORY_LOAN_RETURNED = 'inventory_loan.returned';
+
+    /** Ein ausgeliehenes Exemplar gilt als verloren (Ticket #89); die Ausleihe endet, das Exemplar wird mit Grund "verloren" ausgetragen. Objekt: Kennung, Kontext: area_id, item_id, student_id. */
+    public const INVENTORY_LOAN_LOST = 'inventory_loan.lost';
 
     /** @param array<string,scalar>|null $context */
     public function record(Actor $actor, string $action, string $objectType, string $objectId, ?array $context = null): void

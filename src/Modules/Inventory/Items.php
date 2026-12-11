@@ -35,6 +35,7 @@ final class Items implements NumberResolver
         private readonly AreaAccess $access = new AreaAccess(),
         private readonly NumberAllocator $numbers = new NumberAllocator(),
         private readonly ItemLinkGuards $linkGuards = new ItemLinkGuards(),
+        private readonly ItemDiscardGuards $discardGuards = new ItemDiscardGuards(),
         private readonly AuditLog $audit = new AuditLog(),
         private readonly Clock $clock = new SystemClock(),
     ) {
@@ -143,7 +144,7 @@ final class Items implements NumberResolver
      * Traegt das Einzelstueck aus (GLOSSARY.md: Austragen), mit Datum (nicht in der Zukunft, Vorgabe heute) und Grund.
      *
      * @return array<string,mixed>
-     * @throws CodedException `item_not_found` (404), `forbidden` (403), `invalid_request` (400), `item_already_discarded` (409)
+     * @throws CodedException `item_not_found` (404), `forbidden` (403), `invalid_request` (400), `item_already_discarded` (409), `item_on_loan` (409, ein ausgeliehenes Exemplar, Ticket #89)
      */
     public function discard(string $accountId, string $id, mixed $day, mixed $reason): array
     {
@@ -155,6 +156,7 @@ final class Items implements NumberResolver
             if ($item->isDiscarded()) {
                 throw new CodedException('item_already_discarded', 409, 'Das Einzelstück ist bereits ausgetragen.');
             }
+            $this->discardGuards->assertDiscardable($id);
             $this->repository->setDiscarded($id, $day, $reason);
             $this->repository->addEvent($id, 'discarded', $day, $reason, $accountId);
             $this->audit->record(Actor::account($accountId), AuditLog::INVENTORY_ITEM_DISCARDED, 'inventory_item', $id, ['area_id' => $item->areaId, 'number' => $item->number, 'day' => $day, 'reason' => $reason]);

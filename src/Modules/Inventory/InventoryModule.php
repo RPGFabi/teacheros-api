@@ -6,6 +6,8 @@ namespace TeacherOS\Modules\Inventory;
 
 use TeacherOS\Bootstrap\ApiRouter;
 use TeacherOS\Bootstrap\ModuleRegistration;
+use TeacherOS\Modules\Students\StudentLeaveWarnings;
+use TeacherOS\Modules\Students\StudentLinkGuards;
 use TeacherOS\Shared\Clock\Clock;
 use TeacherOS\Shared\Clock\SystemClock;
 use TeacherOS\Shared\Extension\ExtensionPoints;
@@ -25,6 +27,13 @@ final class InventoryModule implements ModuleRegistration
         $services->numberResolvers->register($services->items);
         $services->itemLinkGuards->register(new ItemHistoryGuard());
         $services->itemLinkGuards->register(new ItemDamageGuard());
+        // Stufe 4 (Ticket #89): ein ausgeliehenes Exemplar wird nicht ausgetragen, eines mit Ausleihhistorie nicht geloescht, eine Schueler/in mit
+        // Ausleihhistorie nicht geloescht; vor dem Austritt kommt ein Hinweis mit der Zahl offener Buecher.
+        $loanGuards = new LoanItemGuards();
+        $services->itemLinkGuards->register($loanGuards);
+        $services->itemDiscardGuards->register($loanGuards);
+        $points->get(StudentLinkGuards::class)->register(new LoanStudentLinkGuard());
+        $points->get(StudentLeaveWarnings::class)->register(new OpenLoansLeaveWarning());
         InventoryRoutes::register($router, $services);
     }
 

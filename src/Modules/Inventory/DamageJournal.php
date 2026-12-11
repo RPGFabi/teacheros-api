@@ -26,7 +26,7 @@ final class DamageJournal
     }
 
     /**
-     * @param string $subjectKind Art des Traegers: {@see Damage::SUBJECT_ITEM}, in Stufe 3 `copy`
+     * @param string $subjectKind Art des Traegers: {@see Damage::SUBJECT_ITEM}; ein Exemplar ist ein Einzelstueck und traegt seinen Schaden ebenfalls als `item`
      * @param string|null $loanId die Ausleihe, in der der Schaden entstand (Ticket #89)
      * @return string die Kennung des Schadens
      */

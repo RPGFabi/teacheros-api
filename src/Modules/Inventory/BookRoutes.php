@@ -16,7 +16,7 @@ final class BookRoutes
     public static function sections(InventoryServices $services): array
     {
         $titles = new BookTitles(access: $services->access);
-        $copies = new Copies(titles: $titles, access: $services->access, numbers: $services->numbers, clock: $services->clock);
+        $copies = new Copies(titles: $titles, access: $services->access, numbers: $services->numbers, clock: $services->clock, loans: new CopyLoans($services->loanAccess, presenter: new LoanPresenter(access: $services->loanAccess)));
         if ($services->numberResolvers->forKind(Copies::KIND) === null) {
             $services->numberResolvers->register($copies);
         }
