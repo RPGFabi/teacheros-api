@@ -21,6 +21,7 @@ final class ModuleCatalog
     public const FINANCE = 'finance';
     public const PLANNER = 'planner';
     public const SUBSTITUTE = 'substitute';
+    public const INVENTORY = 'inventory';
 
     /**
      * Katalogreihenfolge = Anzeigereihenfolge.
@@ -40,6 +41,7 @@ final class ModuleCatalog
             ['id' => self::FINANCE, 'name' => 'Zahlungen'],
             ['id' => self::PLANNER, 'name' => 'Stundenplanung'],
             ['id' => self::SUBSTITUTE, 'name' => 'Vertretungsplanung'],
+            ['id' => self::INVENTORY, 'name' => 'Inventar'],
         ];
     }
 

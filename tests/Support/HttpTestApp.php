@@ -128,6 +128,8 @@ final class HttpTestApp
         $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_teaching_group_class_blocks` (`teaching_group_id` char(36) NOT NULL, `class_id` char(36) NOT NULL, PRIMARY KEY (`teaching_group_id`, `class_id`))');
         // Ebenso fuer die Test-Verknuepfung von Schueler/innen (Ticket #72), wie sie spaeter die Mitgliedschaften melden.
         $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_student_links` (`student_id` char(36) NOT NULL PRIMARY KEY)');
+        // Ebenso fuer die Test-Verknuepfung von Einzelstuecken des Inventars (Ticket #86), wie sie spaeter Schaeden und Ausleihen melden.
+        $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_item_links` (`item_id` char(36) NOT NULL PRIMARY KEY)');
         // Ebenso fuer die Test-Pruefung der Schuljahre: welche Aktion (update/delete) an welchem Schuljahr gesperrt ist.
         $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_school_year_blocks` (`school_year_id` char(36) NOT NULL, `action` varchar(10) NOT NULL, PRIMARY KEY (`school_year_id`, `action`))');
     }
@@ -348,6 +350,15 @@ final class HttpTestApp
     public function schoolYears(): array
     {
         return $this->pdo()->query('SELECT * FROM `school_years` ORDER BY `starts_on`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Entfernt alles Inventar (Testaufbau) und setzt die Nummernreihe auf den Anfang zurueck: die erste Nummer ist danach 10000007. */
+    public function resetInventory(): void
+    {
+        foreach (['inventory_stock_entries', 'inventory_stocks', 'inventory_item_events', 'inventory_items', 'test_item_links', 'inventory_numbers', 'inventory_storage_locations', 'inventory_area_managers', 'inventory_area_selected', 'inventory_areas'] as $table) {
+            $this->pdo()->exec("DELETE FROM `{$table}`");
+        }
+        $this->pdo()->exec('UPDATE `inventory_number_series` SET `next_sequence` = 1000000');
     }
 
     /** Entfernt alle Modulfreigaben (Testaufbau): danach ist nur `core` aktiv. */

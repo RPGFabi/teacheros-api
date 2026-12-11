@@ -203,6 +203,56 @@ final class AuditLog
     /** Eine noch nie gültige Fachgruppenmitgliedschaft wurde gelöscht (Ticket #74); Objekt: Kennung, Kontext wie beim Anlegen. */
     public const TEACHING_GROUP_MEMBERSHIP_DELETED = 'teaching_group_membership.deleted';
 
+    // --- Inventar ---
+
+    /** Ein Inventarbereich wurde angelegt (Ticket #86); Objekt `inventory_area`: Kennung, Kontext: name, kind (`general` oder `books`), visibility, withdrawal. */
+    public const INVENTORY_AREA_CREATED = 'inventory_area.created';
+
+    /** Name, Sichtbarkeit oder Entnahmerecht eines Bereichs geaendert (Ticket #86); Objekt: Kennung, Kontext: old_name, name, visibility, withdrawal. */
+    public const INVENTORY_AREA_UPDATED = 'inventory_area.updated';
+
+    /** Die Verantwortlichen eines Bereichs wurden neu gesetzt (Ticket #86); Objekt: Kennung, Kontext: added und removed (Konto-Kennungen). */
+    public const INVENTORY_AREA_RESPONSIBLES_CHANGED = 'inventory_area.responsibles_changed';
+
+    /** Die ausgewaehlten Konten eines Bereichs wurden neu gesetzt (Ticket #86); Objekt: Kennung, Kontext: added und removed (Konto-Kennungen). */
+    public const INVENTORY_AREA_SELECTED_CHANGED = 'inventory_area.selected_changed';
+
+    /** Ein leerer Bereich wurde endgueltig geloescht (Ticket #86); Objekt: Kennung, Kontext: name, kind. */
+    public const INVENTORY_AREA_DELETED = 'inventory_area.deleted';
+
+    /** Ein Lagerort wurde angelegt (Ticket #86); Objekt `inventory_location`: Kennung, Kontext: area_id, name. */
+    public const INVENTORY_LOCATION_CREATED = 'inventory_location.created';
+
+    /** Ein Lagerort wurde umbenannt (Ticket #86); Objekt: Kennung, Kontext: area_id, old_name, name. */
+    public const INVENTORY_LOCATION_UPDATED = 'inventory_location.updated';
+
+    /** Ein unbenutzter Lagerort wurde geloescht (Ticket #86); Objekt: Kennung, Kontext: area_id, name. */
+    public const INVENTORY_LOCATION_DELETED = 'inventory_location.deleted';
+
+    /** Ein Einzelstueck wurde angelegt (Ticket #86); Objekt `inventory_item`: Kennung, Kontext: area_id, number, name. */
+    public const INVENTORY_ITEM_CREATED = 'inventory_item.created';
+
+    /** Ein Einzelstueck wurde bearbeitet (Ticket #86); Objekt: Kennung, Kontext: area_id, number. */
+    public const INVENTORY_ITEM_UPDATED = 'inventory_item.updated';
+
+    /** Ein Einzelstueck wurde ausgetragen (Ticket #86); Objekt: Kennung, Kontext: area_id, number, day, reason. */
+    public const INVENTORY_ITEM_DISCARDED = 'inventory_item.discarded';
+
+    /** Ein ausgetragenes Einzelstueck wurde zurueckgeholt (Ticket #86); Objekt: Kennung, Kontext: area_id, number. */
+    public const INVENTORY_ITEM_RESTORED = 'inventory_item.restored';
+
+    /** Ein nie benutztes Einzelstueck wurde endgueltig geloescht (Ticket #86); Objekt: Kennung, Kontext: area_id, number (die Nummer bleibt reserviert). */
+    public const INVENTORY_ITEM_DELETED = 'inventory_item.deleted';
+
+    /** Ein Bestand wurde angelegt (Ticket #86); Objekt `inventory_stock`: Kennung, Kontext: area_id, name, unit. Buchungen stehen im Buchungsjournal des Bestands, nicht hier. */
+    public const INVENTORY_STOCK_CREATED = 'inventory_stock.created';
+
+    /** Ein Bestand wurde bearbeitet (Ticket #86); Objekt: Kennung, Kontext: area_id, name. */
+    public const INVENTORY_STOCK_UPDATED = 'inventory_stock.updated';
+
+    /** Ein nie bebuchter Bestand wurde endgueltig geloescht (Ticket #86); Objekt: Kennung, Kontext: area_id, name. */
+    public const INVENTORY_STOCK_DELETED = 'inventory_stock.deleted';
+
     /** @param array<string,scalar>|null $context */
     public function record(Actor $actor, string $action, string $objectType, string $objectId, ?array $context = null): void
     {
