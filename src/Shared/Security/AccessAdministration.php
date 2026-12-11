@@ -15,8 +15,11 @@ use TeacherOS\Shared\Security\Administration\RoleAssignments;
 use TeacherOS\Shared\Security\Administration\RoleMaintenance;
 
 /**
- * Der einzige Weg, Rollen, Zuweisungen, Einzelrechte und den Sperrzustand von Konten zu aendern (ADR 0002 B4): jede Aktion wird
- * geprueft und erzeugt einen Audit-Eintrag. Eine Fassade (Ticket #37) ueber fachlich getrennte, interne Teile in
+ * Der einzige Weg, Rollen, Zuweisungen, Einzelrechte und den Sperrzustand von Konten durch die Verwaltung zu aendern (ADR 0002 B4):
+ * jede Aktion wird geprueft und erzeugt einen Audit-Eintrag. Zwei Ausnahmen beim Sperrzustand, beide ohne Verwaltungsrecht: der
+ * eigene Sitzungswiderruf auf "Mein Konto" (Ticket #50; `OwnAccountController` ruft {@see SessionRevocation} direkt, Akteur und Ziel
+ * sind dasselbe Konto, der Audit-Eintrag entsteht im Baustein) und das Nachholen offener Aufrufe ({@see OpenCalls}, auch beim
+ * ersten Request nach der Sitzungsgrenze). Eine Fassade (Ticket #37) ueber fachlich getrennte, interne Teile in
  * {@see Administration}: Rollenpflege ({@see RoleMaintenance}), Zuweisung ({@see RoleAssignments}), Einzelrechte
  * ({@see PermissionOverrides}) und Aktionen am Konto ({@see AccountActions}); die Transaktionshilfe teilen sie
  * ({@see AdministrationTransaction}). Ausser dieser Klasse benutzt niemand die Teile (Test: `AccessAdministrationEntryPointTest`).

@@ -70,7 +70,7 @@ enum AccountAction: string
         return match ($this) {
             self::ResyncLogin => $account->lockState->hasOpenCalls(),
             self::Reactivate => $account->status === AccountStatus::Inactive,
-            default => true,
+            self::Deactivate, self::RevokeSessions, self::ResetTotp => true,
         };
     }
 

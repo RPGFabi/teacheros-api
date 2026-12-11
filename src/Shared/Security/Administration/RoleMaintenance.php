@@ -7,7 +7,6 @@ namespace TeacherOS\Shared\Security\Administration;
 use Hoelzle\Core\Database\DB;
 use TeacherOS\Shared\Audit\Actor;
 use TeacherOS\Shared\Audit\AuditLog;
-use TeacherOS\Shared\Exceptions\CodedException;
 use TeacherOS\Shared\Security\MfaRequirement;
 use TeacherOS\Shared\Security\PermissionCatalog;
 use TeacherOS\Shared\Security\RoleChanges;

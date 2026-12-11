@@ -49,7 +49,7 @@ final class AccountActions
                 $actor,
                 $targetId,
                 SessionEndingCall::RESET_TOTP,
-                (string) $action->auditAction(),
+                self::auditActionOf($action),
                 [],
                 precondition: static fn (Account $target) => $action->refusal($actor->accountId, $target),
             ),
@@ -67,7 +67,7 @@ final class AccountActions
 
             (new AccountRepository())->deactivate($targetId, InactiveReason::AdminLocked);
             (new AccountRepository())->addOpenCall($targetId, DisableLoginCall::OPERATION);
-            $this->audit->record($actor, (string) AccountAction::Deactivate->auditAction(), 'account', $targetId, ['reason' => InactiveReason::AdminLocked->value]);
+            $this->audit->record($actor, self::auditActionOf(AccountAction::Deactivate), 'account', $targetId, ['reason' => InactiveReason::AdminLocked->value]);
         });
         (new OpenCalls($authService))->attempt($targetId);
     }
@@ -82,11 +82,21 @@ final class AccountActions
             $authService->enableLogin($targetId);
 
             (new AccountRepository())->reactivate($targetId);
-            $this->audit->record($actor, (string) AccountAction::Reactivate->auditAction(), 'account', $targetId, []);
+            $this->audit->record($actor, self::auditActionOf(AccountAction::Reactivate), 'account', $targetId, []);
         });
     }
 
-    /** Wie bisher prueft das Recht schon die Route; hier zur Sicherheit noch einmal, ohne Zielkonto (der Abgleich sperrt es selbst). */
+    /** Aktion des Audit-Eintrags; fuer Aktionen ohne Audit-Eintrag (den Abgleich) ein Fehler statt eines leeren Eintrags. */
+    private static function auditActionOf(AccountAction $action): string
+    {
+        return $action->auditAction() ?? throw new \LogicException("Die Aktion {$action->value} schreibt keinen Audit-Eintrag.");
+    }
+
+    /**
+     * Wie bisher prueft das Recht schon die Route; hier zur Sicherheit noch einmal. Die Regeln des Abgleichs kennen nur das Recht,
+     * aber {@see AccountAction::refusal()} verlangt ein Konto: ein fehlendes Konto (404 kommt vom Abgleich selbst) wird deshalb nicht
+     * vorab mit 403 abgelehnt, sondern bleibt 404; der Abgleich sperrt das Konto selbst.
+     */
     private function resync(Actor $actor, string $targetId, AuthServiceClient $authService): void
     {
         $target = (new AccountRepository())->findByPublicUserId($targetId);
