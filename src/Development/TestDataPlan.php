@@ -16,8 +16,9 @@ final readonly class TestDataPlan
 
     /** @param list<array{name:string,students:list<array{first_name:string,last_name:string,birth_date:string}>}> $classes
      *  @param list<string> $teachers
+     *  @param list<array{first_name:string,last_name:string}> $guardians
      */
-    private function __construct(public array $classes, public array $teachers)
+    private function __construct(public array $classes, public array $teachers, public array $guardians)
     {
     }
 
@@ -38,6 +39,13 @@ final readonly class TestDataPlan
             }
             $classes[] = ['name' => $name, 'students' => $students];
         }
-        return new self($classes, array_map(static fn (int $i): string => "fiktiv.lehrkraft.$seed.$i", [1, 2, 3]));
+        // Erst nach den Klassen gezogen: Klassen und Schueler/innen eines Seeds bleiben dieselben wie ohne Erziehungsberechtigte.
+        $guardians = [];
+        foreach (array_merge(...array_column($classes, 'students')) as $student) {
+            for ($i = $random->getInt(1, 2); $i > 0; $i--) {
+                $guardians[] = ['first_name' => sprintf('Fiktiv-Eltern-%03d', count($guardians) + 1), 'last_name' => $student['last_name']];
+            }
+        }
+        return new self($classes, array_map(static fn (int $i): string => "fiktiv.lehrkraft.$seed.$i", [1, 2, 3]), $guardians);
     }
 }

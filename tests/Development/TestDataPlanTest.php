@@ -37,6 +37,13 @@ final class TestDataPlanTest extends TestCase
                 }
             }
             $this->assertSame($names, array_values(array_unique($names)));
+            $guardians = array_column($plan->guardians, 'first_name');
+            $this->assertGreaterThanOrEqual(count($names), count($guardians));
+            $this->assertLessThanOrEqual(2 * count($names), count($guardians));
+            foreach ($guardians as $guardian) {
+                $this->assertStringStartsWith('Fiktiv-Eltern-', $guardian);
+            }
+            $this->assertSame($guardians, array_values(array_unique($guardians)));
             $this->assertCount(3, $plan->teachers);
             foreach ($plan->teachers as $login) {
                 $this->assertStringStartsWith('fiktiv.lehrkraft.', $login);
