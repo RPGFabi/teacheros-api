@@ -36,6 +36,8 @@ final class InventoryRoutes
             new StocksController($services->stocks),
             new NumbersController($services->lookup),
             // --- Stufe 2 (Ticket #87): Entnahme, Mindestbestand, Schaeden. Hier einhaengen.
+            new WithdrawalsController($services->withdrawals),
+            new DamagesController($services->damages),
 
             // --- Stufe 3 (Ticket #88): Buchtitel, Exemplare, Etiketten. Hier einhaengen.
 

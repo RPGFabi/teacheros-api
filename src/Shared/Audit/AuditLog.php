@@ -240,6 +240,12 @@ final class AuditLog
     /** Ein nie bebuchter Bestand wurde endgueltig geloescht (Ticket #86); Objekt: Kennung, Kontext: area_id, name. */
     public const INVENTORY_STOCK_DELETED = 'inventory_stock.deleted';
 
+    /** Ein Schaden wurde gemeldet (Ticket #87); Objekt `inventory_damage`: Kennung, Kontext: area_id, subject_kind (`item`, spaeter `copy`), subject_id, day, bei einer Ausleihe loan_id. Der Text steht nicht im Protokoll. */
+    public const INVENTORY_DAMAGE_REPORTED = 'inventory_damage.reported';
+
+    /** Ein Schaden wurde als repariert markiert (Ticket #87); Objekt: Kennung, Kontext: area_id, subject_kind, subject_id, day. */
+    public const INVENTORY_DAMAGE_REPAIRED = 'inventory_damage.repaired';
+
     /** @param array<string,scalar>|null $context */
     public function record(Actor $actor, string $action, string $objectType, string $objectId, ?array $context = null): void
     {

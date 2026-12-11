@@ -21,10 +21,12 @@ use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipKind;
 use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipRoutes;
 use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipsModule;
 use TeacherOS\Modules\Classes\ClassesModule;
+use TeacherOS\Modules\Inventory\DamageJournal;
 use TeacherOS\Modules\Inventory\InventoryModule;
 use TeacherOS\Modules\Inventory\InventoryRoutes;
 use TeacherOS\Modules\Inventory\ItemLinkGuard;
 use TeacherOS\Modules\Inventory\ItemLinkGuards;
+use TeacherOS\Modules\Inventory\ItemRepository;
 use TeacherOS\Modules\Inventory\NumberAllocator;
 use TeacherOS\Modules\Classes\ClassLinkGuard;
 use TeacherOS\Modules\Classes\ClassLinkGuards;
@@ -316,6 +318,24 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
         ModuleGate::route(ModuleCatalog::INVENTORY, [RequirePermission::for(PermissionCatalog::INVENTORY_MANAGE)]),
     );
 
+    // Stellvertretend fuer die Buchausleihe (Ticket #89): meldet einen Schaden und haengt ihn an eine Ausleihe, in der Transaktion des Aufrufers.
+    $router->post(
+        '/api/test/inventory-damage-for-loan',
+        static function (Request $request, Response $response): void {
+            $item = (new ItemRepository())->find((string) $request->getBody('item_id')) ?? throw new \RuntimeException('Einzelstueck fehlt');
+            $id = \TeacherOS\Shared\Database\Transactions::run(static fn (): string => (new DamageJournal())->record(
+                \TeacherOS\Shared\Security\AuthenticationMiddleware::current()->account->publicUserId,
+                $item->areaId,
+                'item',
+                $item->id,
+                (string) $request->getBody('description'),
+                gmdate('Y-m-d'),
+                (string) $request->getBody('loan_id'),
+            ));
+            $response->json(['id' => $id], 201);
+        },
+        ModuleGate::route(ModuleCatalog::INVENTORY, [RequirePermission::for(PermissionCatalog::INVENTORY_MANAGE)]),
+    );
     // Die Test-Pruefungen haengen hinter den echten (Tickets #56, #57, #63, #65).
     $points->get(SchoolYearGuards::class)->register(new TestSchoolYearGuard());
     $points->get(ClassLinkGuards::class)->register(new TestClassLinkGuard());

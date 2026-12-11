@@ -40,7 +40,12 @@ final class StocksController implements InventoryRouteSection
         if ($areaId !== null && !is_string($areaId)) {
             throw new CodedException('invalid_request', 400, 'Bitte den Inventarbereich als Kennung angeben (area_id).');
         }
-        $response->json($this->stocks->list(self::account(), Page::fromRequest($request), $areaId));
+        // Mindestbestand (Ticket #87): nur Bestaende unter ihrer Grenze.
+        $below = $request->getQuery('below_minimum', '0');
+        if (!in_array($below, ['0', '1', 'true', 'false'], true)) {
+            throw new CodedException('invalid_request', 400, 'Bitte below_minimum als 1 oder 0 angeben.');
+        }
+        $response->json($this->stocks->list(self::account(), Page::fromRequest($request), $areaId, $below === '1' || $below === 'true'));
     }
 
     public function show(Request $request, Response $response): void
