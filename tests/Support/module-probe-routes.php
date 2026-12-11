@@ -28,6 +28,8 @@ use TeacherOS\Modules\SchoolYears\SchoolYear;
 use TeacherOS\Modules\Students\StudentLinkGuard;
 use TeacherOS\Modules\Students\StudentLinkGuards;
 use TeacherOS\Modules\Students\StudentRoutes;
+use TeacherOS\Modules\StudentImports\StudentImportRoutes;
+use TeacherOS\Modules\StudentImports\StudentImportsModule;
 use TeacherOS\Modules\Students\StudentsModule;
 use TeacherOS\Modules\SchoolSettings\SchoolLimits;
 use TeacherOS\Modules\SchoolYears\SchoolYearGuard;
@@ -229,6 +231,15 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
         (new StudentsModule())->controller($points, is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
         ModuleCatalog::CORE,
         '/api/test/dated-students',
+    );
+
+    // Schuelerimport (Ticket #21): unter `observe` und, unter `core`, mit der Test-Uhr (TEST_TODAY).
+    StudentImportRoutes::register($router, (new StudentImportsModule())->controller($points), ModuleCatalog::OBSERVE, '/api/test/observe-student-imports');
+    StudentImportRoutes::register(
+        $router,
+        (new StudentImportsModule())->controller($points, is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
+        ModuleCatalog::CORE,
+        '/api/test/dated-student-imports',
     );
 
     // Fachgruppenmitgliedschaften (Ticket #74): unter `observe` und, unter `core`, mit der Test-Uhr (TEST_TODAY).

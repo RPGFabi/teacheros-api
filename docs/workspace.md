@@ -607,6 +607,29 @@ Viertes Ticket der Spec #19 (Glossar: Austritt; Grilling #19 Q6, Q13, Q14, Q20, 
 - Code: `src/Modules/Students/StudentLeave*.php`, `StudentActivity.php`, `src/Modules/ClassMemberships/ClassMembershipsLeaveHandler.php`. Tests: `tests/Students/StudentLeavesEndpointsTest.php` (HTTP, mit `/api/test/dated-students` und `TEST_TODAY`), `tests/Students/StudentLeaveRulesTest.php`.
 - Web: im Detail der Schüler/in „Austritt“, „Austritt zurücknehmen“, „Rückkehr“ und die Historie; in der Liste der Filter aktiv/ausgetreten/alle.
 
+## Schülerimport aus CSV (Ticket #21)
+
+CORE-04 (Glossar: Schülerimport, Probelauf, Dublettenverdacht). Modul `StudentImports`; Routen unter `core` über `ModuleGate::route()`. Alle drei brauchen `students.view` **und** `students.manage`, weil der Probelauf vorhandene Schüler/innen zeigt. Kein neues Recht. Bis zur Freigabe nur mit synthetischen Daten (Source of Truth 17.16 Nr. 8).
+
+| Endpunkt | Body | Antwort |
+|---|---|---|
+| `POST /api/students/imports/inspect` | `{content}` | `200 {"columns", "row_count", "suggested_mapping", "school_years"}` |
+| `POST /api/students/imports/preview` | `{content, mapping, school_year_id?, starts_on?, changes_on?}` | `200 {"import": {id, already_imported}, "rows": [...]}` |
+| `POST /api/students/imports/{id}/commit` | wie `preview`, dazu `decisions?` | `200 {"import": {id, created, changed, unchanged, skipped}}` |
+
+- **Datei:** `content` ist der Text der Datei in UTF-8 (das Web wandelt Windows-1252 aus Excel um), höchstens 1 MB und 2000 Zeilen, erste Zeile Überschriften, Trennzeichen Semikolon, Komma oder Tabulator (`422 import_file_invalid`). `mapping` nennt je Feld (`first_name`, `last_name`, `birth_date`, `class`) den Index der Spalte; Geburtsdatum und Klasse sind optional. Nicht zugeordnete Spalten werden nicht ausgewertet. Geburtsdatum als `TT.MM.JJJJ` oder `JJJJ-MM-TT`.
+- **Klassen:** nur mit Klassenspalte, dann ist `school_year_id` Pflicht. Die Klasse muss es dort geben (ohne Groß-/Kleinschreibung) und sie darf nicht archiviert sein; der Import legt keine Klassen an. `starts_on` ist der Beginn neuer Mitgliedschaften (ohne Angabe Schuljahresbeginn), `changes_on` der Stichtag für Klassenwechsel (ohne Angabe heute).
+- **Status je Zeile:** `new`, `changed` (Klasse kommt hinzu oder wechselt), `unchanged`, `duplicate`, `error`. Automatisch zugeordnet wird nur bei gleichem Namen (wie beim Dublettenhinweis #72) **und** gleichem Geburtsdatum, wenn genau eine Schüler/in passt. Dublettenverdacht: das Geburtsdatum fehlt in der Datei oder im Bestand, mehrere passen, oder dieselbe Person könnte schon weiter oben in der Datei stehen. Gleicher Name mit anderem bekannten Geburtsdatum ist eine andere Person. Namen werden nie überschrieben.
+- **Entscheidungen:** `decisions` ordnet Zeilennummern `skip` (jede Zeile), `create` oder die Kennung einer vorgeschlagenen Schüler/in zu (beides nur bei `duplicate`). Wird so eine Schüler/in ohne Geburtsdatum zugeordnet, trägt der Import es nach (`Students::addBirthDate`); der nächste Import ist dann eindeutig. Offene `duplicate`- und `error`-Zeilen verhindern die Übernahme (`409 import_unresolved`).
+- **Probelauf = Übernahme mit Rollback:** Beide laufen durch dieselben Dienste (`Students`, `ClassMemberships`), also mit denselben Regeln und Einwänden (Austritt, Überschneidung, Fachgruppen). Dafür ist `Transactions::run` verschachtelbar: Innerhalb einer laufenden Transaktion wird die Arbeit ein Savepoint.
+- **Atomar und wiederholbar:** Scheitert eine Zeile, wird nichts übernommen (`409 import_rows_failed` mit Zeilennummer). Ein zweiter Aufruf mit derselben Kennung liefert nur das gespeicherte Ergebnis. Die Übernahme gleicht neu ab und vergleicht mit dem Probelauf: `409 import_outdated` bei geändertem Bestand, anderen Angaben oder (ohne `changes_on`) an einem anderen Tag, `409 import_file_changed` bei anderer Datei.
+- **Speicherung:** Tabelle `student_imports` (Migration 0031) nur mit Prüfsummen, Zeitpunkten und Anzahlen, nie mit Inhalten; deshalb schickt das Web die Datei bei der Übernahme noch einmal mit.
+- **Sperren:** Importe laufen nacheinander (`GET_LOCK`, `503 student_imports_busy`). Gesperrt werden zuerst alle gleichnamigen Schüler/innen, dann die Klassen des Schuljahres, dann gemeinsam das Schuljahr; erst danach wird nicht sperrend gelesen (Snapshot-Isolation).
+- **Dauer:** 2000 neue Zeilen mit Klasse brauchten lokal etwa 14 s im Probelauf und 9 s in der Übernahme; so lange warten andere Änderungen an den Klassen des Schuljahres.
+- **Audit:** ein Eintrag `student_import.committed` je Import (Kontext `school_year_id` und die Anzahlen), dazu je Schüler/in die üblichen Einträge nur mit Kennungen, neu `student.birth_date_added`.
+- Code: `src/Modules/StudentImports/`. Tests: `tests/StudentImports/` (HTTP mit `/api/test/dated-student-imports` und `TEST_TODAY`).
+- Web: „Aus CSV importieren“ auf der Seite „Schüler/innen“ (`src/students/StudentImport.tsx`, nur mit `students.manage`): Datei, Spaltenzuordnung, Vorschau mit Entscheidungen, Übernahme.
+
 ## Unterrichtszugang (Ticket #20)
 
 - **Was:** Modul `Teaching`, nur lesend: `GET /api/teaching` (heute gültige Klassenleitungen und Fachgruppen-Zuordnungen des eigenen Kontos mit Zeitraum, Schuljahr, Fach und Klassen der Fachgruppe; archivierte markiert), `GET /api/teaching/classes/:id/students` und `GET /api/teaching/teaching-groups/:id/students` (die heutigen Mitglieder: Kennung, Vor- und Nachname, heutige Klasse; nach Nachname).

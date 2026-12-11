@@ -12,11 +12,18 @@ final class Transactions
     /** Wie oft eine Transaktion insgesamt laeuft, wenn InnoDB sie wiederholt als Deadlock-Opfer abbricht. */
     private const DEADLOCK_ATTEMPTS = 3;
 
+    /** Verschachtelungstiefe der Savepoints, fuer eindeutige Namen. */
+    private static int $depth = 0;
+
     /**
      * Fuehrt $work in einer Transaktion aus: Commit bei Erfolg, sonst Rollback und dieselbe Ausnahme wieder nach oben. Bricht
      * InnoDB die Transaktion als Opfer eines Deadlocks ab (1213, alles schon zurueckgerollt), laeuft $work von vorn, hoechstens
      * {@see self::DEADLOCK_ATTEMPTS}-mal. $work muss deshalb wiederholbar sein: Zustand ausserhalb der Datenbank nur zuweisen,
      * nicht anhaengen (oder am Anfang zuruecksetzen).
+     *
+     * Laeuft schon eine Transaktion (Schuelerimport, Ticket #21: viele Dienst-Aufrufe in einer), wird $work Teil davon, abgesichert
+     * durch einen Savepoint: Scheitert es, ist nur seine eigene Arbeit zurueckgenommen. Commit und Wiederholung nach einem Deadlock
+     * macht die aeussere Transaktion.
      *
      * @template T
      * @param \Closure():T $work
@@ -25,6 +32,9 @@ final class Transactions
     public static function run(\Closure $work): mixed
     {
         $pdo = DB::getInstance();
+        if ($pdo->inTransaction()) {
+            return self::nested($pdo, $work);
+        }
         for ($attempt = 1; ; $attempt++) {
             $pdo->beginTransaction();
             try {
@@ -40,6 +50,30 @@ final class Transactions
                     throw $e;
                 }
             }
+        }
+    }
+
+    /**
+     * @template T
+     * @param \Closure():T $work
+     * @return T
+     */
+    private static function nested(\PDO $pdo, \Closure $work): mixed
+    {
+        $savepoint = 'nested_' . ++self::$depth;
+        try {
+            $pdo->exec("SAVEPOINT {$savepoint}");
+            $result = $work();
+            $pdo->exec("RELEASE SAVEPOINT {$savepoint}");
+            return $result;
+        } catch (\Throwable $e) {
+            // Nach einem Deadlock gibt es weder Transaktion noch Savepoint mehr.
+            if ($pdo->inTransaction()) {
+                $pdo->exec("ROLLBACK TO SAVEPOINT {$savepoint}");
+            }
+            throw $e;
+        } finally {
+            self::$depth--;
         }
     }
 

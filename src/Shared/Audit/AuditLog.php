@@ -153,6 +153,9 @@ final class AuditLog
     /** Der Name einer Schüler/in wurde überschrieben (Ticket #72); Objekt: Kennung, ohne Kontext (weder alter noch neuer Name). */
     public const STUDENT_RENAMED = 'student.renamed';
 
+    /** Ein fehlendes Geburtsdatum wurde beim Schülerimport nachgetragen (Ticket #21); Objekt: Kennung, ohne Kontext (kein Datum). */
+    public const STUDENT_BIRTH_DATE_ADDED = 'student.birth_date_added';
+
     /** Eine Schüler/in ohne je eine Mitgliedschaft wurde endgültig gelöscht (Ticket #72); Objekt: Kennung, ohne Kontext. */
     public const STUDENT_DELETED = 'student.deleted';
 
@@ -164,6 +167,11 @@ final class AuditLog
 
     /** Rückkehr einer ausgetretenen Schüler/in (Ticket #75); Objekt `student`: Kennung, Kontext: leave_id, returns_on (erster Tag zurück). */
     public const STUDENT_RETURNED = 'student.returned';
+
+    // --- Schülerimport ---
+
+    /** Ein Schülerimport wurde übernommen (Ticket #21), ein Eintrag je Import; Objekt `student_import`: Kennung, Kontext: school_year_id (null ohne Klassenspalte) und die Anzahlen created, changed, unchanged, skipped. Keine Inhalte der Datei; was je Schüler/in geschah, steht in den üblichen Einträgen (student.created, class_membership.created, …). */
+    public const STUDENT_IMPORT_COMMITTED = 'student_import.committed';
 
     // --- Klassenmitgliedschaften ---
 
