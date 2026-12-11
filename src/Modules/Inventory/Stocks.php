@@ -237,10 +237,7 @@ final class Stocks
      */
     private function present(array $stocks): array
     {
-        $areas = [];
-        foreach ($this->areas->all() as $area) {
-            $areas[$area->id] = $area->ref();
-        }
+        $areas = $this->areas->refs();
         $locations = $this->locationRepository->names(array_values(array_unique(array_filter(array_map(static fn (Stock $s): ?string => $s->locationId, $stocks)))));
         return array_map(static fn (Stock $s): array => [
             'id' => $s->id,

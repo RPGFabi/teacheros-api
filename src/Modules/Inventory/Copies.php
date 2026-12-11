@@ -196,10 +196,7 @@ final class Copies implements NumberResolver
     public function present(array $rows, bool $withHistory = false, ?string $accountId = null): array
     {
         $current = $accountId === null ? null : $this->loans->current($accountId, array_map(static fn (array $r): string => $r['id'], $rows));
-        $areas = [];
-        foreach ($this->areas->all() as $area) {
-            $areas[$area->id] = $area->ref();
-        }
+        $areas = $this->areas->refs();
         $names = $this->locations->names(array_values(array_unique(array_filter(array_map(static fn (array $r): ?string => $r['location_id'], $rows)))));
         return array_map(fn (array $r): array => [
             'id' => $r['id'],

@@ -15,6 +15,20 @@ final class AreaRepository
         return array_map(self::area(...), DB::getInstance()->query('SELECT `id`, `name`, `kind`, `visibility`, `withdrawal` FROM `inventory_areas`')->fetchAll(\PDO::FETCH_ASSOC));
     }
 
+    /**
+     * Die Verweise auf alle Bereiche nach Kennung (fuer die Antworten von Einzelstuecken, Bestaenden, Schaeden, Buchtiteln und Exemplaren).
+     *
+     * @return array<string,array{id:string,name:string,kind:string}>
+     */
+    public function refs(): array
+    {
+        $refs = [];
+        foreach ($this->all() as $area) {
+            $refs[$area->id] = $area->ref();
+        }
+        return $refs;
+    }
+
     public function find(string $id, LockMode $lock = LockMode::None): ?Area
     {
         $stmt = DB::getInstance()->prepare('SELECT `id`, `name`, `kind`, `visibility`, `withdrawal` FROM `inventory_areas` WHERE `id` = :id' . $lock->sql());

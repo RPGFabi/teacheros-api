@@ -29,12 +29,11 @@ final class BookAreas
     /**
      * Prueft die Aktion in der Buecherverwaltung und liefert deren Kennung.
      *
-     * @param CodedException|null $notFound Antwort ohne Buecherverwaltung oder ohne Sicht darauf (Vorgabe `books_area_not_found`)
-     * @throws CodedException 404 oder `forbidden` (403)
+     * @throws CodedException `books_area_not_found` (404) oder `forbidden` (403)
      */
-    public function authorize(string $accountId, string $action, ?CodedException $notFound = null): string
+    public function authorize(string $accountId, string $action): string
     {
-        $notFound ??= self::notFound();
+        $notFound = self::notFound();
         $id = $this->id() ?? throw $notFound;
         $this->access->authorize($accountId, $action, $id, $notFound);
         return $id;

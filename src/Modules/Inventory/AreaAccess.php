@@ -19,7 +19,7 @@ use TeacherOS\Shared\Exceptions\CodedException;
 final class AreaAccess
 {
     public function __construct(
-        private readonly AccessPolicy $policy = new InventoryAccessPolicy(),
+        private readonly InventoryAccessPolicy $policy = new InventoryAccessPolicy(),
         private readonly Clock $clock = new SystemClock(),
     ) {
     }
@@ -57,17 +57,6 @@ final class AreaAccess
     /** @return array<string,array{view:bool,withdraw:bool,manage_content:bool}> */
     public function actionsByArea(string $accountId): array
     {
-        $policy = $this->policy;
-        if ($policy instanceof InventoryAccessPolicy) {
-            return $policy->actionsByArea($accountId);
-        }
-        $byArea = [];
-        foreach ([InventoryAccessPolicy::VIEW, InventoryAccessPolicy::WITHDRAW, InventoryAccessPolicy::MANAGE_CONTENT] as $action) {
-            foreach ($this->allowedAreaIds($accountId, $action) as $id) {
-                $byArea[$id] ??= [InventoryAccessPolicy::VIEW => false, InventoryAccessPolicy::WITHDRAW => false, InventoryAccessPolicy::MANAGE_CONTENT => false];
-                $byArea[$id][$action] = true;
-            }
-        }
-        return $byArea;
+        return $this->policy->actionsByArea($accountId);
     }
 }

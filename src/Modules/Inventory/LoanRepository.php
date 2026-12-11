@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TeacherOS\Modules\Inventory;
 
 use Hoelzle\Core\Database\DB;
+use TeacherOS\Modules\Teaching\TeachingRepository;
 
 /** Liest und schreibt `inventory_loans`. Regeln und Sichtbarkeit liegen nicht hier. */
 final class LoanRepository
@@ -237,7 +238,7 @@ final class LoanRepository
     /** Bedingung "Mitgliedschaft `m` gilt am Tag" (vier Parameter: der Tag). */
     private static function membershipValidOn(): string
     {
-        return 'm.`valid_from` <= ? AND (m.`valid_until` > ? OR (m.`valid_until` IS NULL AND y.`ends_on` >= ? AND y.`starts_on` <= ?))';
+        return TeachingRepository::validOn('m', 'y');
     }
 
     /** Bedingung "die Schueler/in der Ausleihe `l` ist am Tag in irgendeiner Klasse" (vier Parameter: der Tag). */

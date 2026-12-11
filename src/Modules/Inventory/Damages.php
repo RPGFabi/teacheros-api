@@ -138,10 +138,7 @@ final class Damages
      */
     private function present(array $damages): array
     {
-        $areas = [];
-        foreach ($this->areas->all() as $area) {
-            $areas[$area->id] = $area->ref();
-        }
+        $areas = $this->areas->refs();
         $accountIds = [];
         foreach ($damages as $d) {
             $accountIds[] = $d->reportedBy;

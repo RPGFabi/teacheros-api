@@ -34,22 +34,13 @@ final class Isbn
     {
         $compact = strtoupper(preg_replace('/[\s-]+/', '', $text) ?? '');
         if (preg_match('/^(97[89])\d{10}$/', $compact) === 1) {
-            return self::checkDigit13(substr($compact, 0, 12)) === (int) $compact[12] ? $compact : null;
+            return Gs1CheckDigit::of(substr($compact, 0, 12)) === (int) $compact[12] ? $compact : null;
         }
         if (preg_match('/^\d{9}[\dX]$/', $compact) === 1 && self::isValid10($compact)) {
             $body = '978' . substr($compact, 0, 9);
-            return $body . self::checkDigit13($body);
+            return $body . Gs1CheckDigit::of($body);
         }
         return null;
-    }
-
-    private static function checkDigit13(string $body): int
-    {
-        $sum = 0;
-        for ($i = 0; $i < 12; $i++) {
-            $sum += (int) $body[$i] * ($i % 2 === 0 ? 1 : 3);
-        }
-        return (10 - $sum % 10) % 10;
     }
 
     private static function isValid10(string $isbn): bool

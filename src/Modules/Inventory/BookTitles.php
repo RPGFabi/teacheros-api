@@ -142,10 +142,7 @@ final class BookTitles
      */
     private function present(array $titles): array
     {
-        $areas = [];
-        foreach ($this->areas->all() as $area) {
-            $areas[$area->id] = $area->ref();
-        }
+        $areas = $this->areas->refs();
         $counts = $this->repository->copyCounts(array_map(static fn (BookTitle $t): string => $t->id, $titles));
         return array_map(static fn (BookTitle $t): array => [
             'id' => $t->id,

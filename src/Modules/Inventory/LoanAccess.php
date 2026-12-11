@@ -73,9 +73,4 @@ final class LoanAccess
         $classes = $this->classesOf(array_map(static fn (Loan $l): string => $l->studentId, $loans));
         return array_values(array_filter($loans, static fn (Loan $l): bool => $scope->sees($classes[$l->studentId]['id'] ?? null)));
     }
-
-    public function today(): string
-    {
-        return $this->clock->today();
-    }
 }

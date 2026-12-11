@@ -46,19 +46,6 @@ final class DamageRepository
     }
 
     /**
-     * Die Schaeden, die in einer Ausleihe entstanden (Ticket #89), die aeltesten zuerst. Ohne Pruefung des Zugriffs: das tut die
-     * Ausleihe.
-     *
-     * @return list<Damage>
-     */
-    public function forLoan(string $loanId): array
-    {
-        $stmt = DB::getInstance()->prepare(self::SELECT . ' WHERE d.`loan_id` = :loan ORDER BY d.`created_at`, d.`id`');
-        $stmt->execute(['loan' => $loanId]);
-        return array_map(self::damage(...), $stmt->fetchAll(\PDO::FETCH_ASSOC));
-    }
-
-    /**
      * Die Schaeden mehrerer Ausleihen, je Ausleihe die aeltesten zuerst. Ohne Pruefung des Zugriffs.
      *
      * @param list<string> $loanIds

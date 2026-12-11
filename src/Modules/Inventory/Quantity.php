@@ -70,11 +70,6 @@ final class Quantity
         return new self($this->milli - $other->milli);
     }
 
-    public function isZero(): bool
-    {
-        return $this->milli === 0;
-    }
-
     public function isNegative(): bool
     {
         return $this->milli < 0;

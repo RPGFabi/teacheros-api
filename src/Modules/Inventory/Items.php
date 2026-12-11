@@ -157,9 +157,7 @@ final class Items implements NumberResolver
                 throw new CodedException('item_already_discarded', 409, 'Das Einzelstück ist bereits ausgetragen.');
             }
             $this->discardGuards->assertDiscardable($id);
-            $this->repository->setDiscarded($id, $day, $reason);
-            $this->repository->addEvent($id, 'discarded', $day, $reason, $accountId);
-            $this->audit->record(Actor::account($accountId), AuditLog::INVENTORY_ITEM_DISCARDED, 'inventory_item', $id, ['area_id' => $item->areaId, 'number' => $item->number, 'day' => $day]);
+            (new ItemDiscard($this->repository, $this->audit))->apply($accountId, $item, $day, $reason);
         });
         return $this->get($accountId, $id);
     }
@@ -234,10 +232,7 @@ final class Items implements NumberResolver
      */
     private function present(array $items, bool $withHistory = false): array
     {
-        $areas = [];
-        foreach ($this->areas->all() as $area) {
-            $areas[$area->id] = $area->ref();
-        }
+        $areas = $this->areas->refs();
         $locations = $this->locationRepository->names(array_values(array_unique(array_filter(array_map(static fn (Item $i): ?string => $i->locationId, $items)))));
         return array_map(fn (Item $i): array => [
             'id' => $i->id,
