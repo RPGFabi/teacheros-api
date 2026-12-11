@@ -13,7 +13,7 @@ use TeacherOS\Tests\Support\HttpTestApp;
  */
 final class StandardRolesSetupTest extends TestCase
 {
-    private const KEYS = ['schuladmin', 'schueler', 'lehrkraft', 'erziehungsberechtigte', 'sekretariat', 'schulleitung'];
+    private const KEYS = ['schuladmin', 'admin', 'schueler', 'lehrkraft', 'erziehungsberechtigte', 'sekretariat', 'schulleitung'];
 
     private HttpTestApp $app;
 
@@ -38,12 +38,12 @@ final class StandardRolesSetupTest extends TestCase
 
     public function testErneutesSetupLegtNichtsNeuAnUndSchreibtKeinenAuditEintrag(): void
     {
-        $this->app->rerunMigrations('0007_role_settings.php', '0008_standard_roles.php');
+        $this->app->rerunMigrations('0007_role_settings.php', '0008_standard_roles.php', '0033_admin_role.php');
 
         foreach (self::KEYS as $key) {
             $this->assertSame(1, $this->roleCount($key), $key);
         }
-        $this->assertSame(6, (int) $this->app->pdo()->query("SELECT COUNT(*) FROM `role_settings` WHERE `protection` <> 'custom'")->fetchColumn());
+        $this->assertSame(7, (int) $this->app->pdo()->query("SELECT COUNT(*) FROM `role_settings` WHERE `protection` <> 'custom'")->fetchColumn());
         $this->assertSame([], $this->createdAudit());
     }
 
@@ -76,20 +76,51 @@ final class StandardRolesSetupTest extends TestCase
         $this->assertSame([['role_key' => 'lehrkraft', 'protection' => 'standard', 'requires_mfa' => 1], ['role_key' => 'schuladmin', 'protection' => 'wildcard', 'requires_mfa' => 1]], $settings);
     }
 
-    public function testSetupAufLeererSchulinstanzLegtAlleSechsAnUndAuditiertDieFuenfNeuen(): void
+    public function testSetupAufLeererSchulinstanzLegtAlleSiebenAnUndAuditiertDieSechsNeuen(): void
     {
         $keys = "'" . implode("','", self::KEYS) . "'";
         $this->app->pdo()->exec("DELETE FROM `permission_roles` WHERE `role_key` IN ($keys)");
 
-        $this->app->rerunMigrations('0004_schuladmin_role.php', '0008_standard_roles.php');
+        $this->app->rerunMigrations('0004_schuladmin_role.php', '0008_standard_roles.php', '0033_admin_role.php');
 
         // Schuladmin legt schon Migration 0004 an, 0008 findet ihn vor: kein role.created dafuer.
-        $this->assertCount(5, $this->createdAudit());
+        $this->assertCount(6, $this->createdAudit());
         $perms = $this->app->pdo()->query("SELECT r.`role_key`, COUNT(p.`permission`) FROM `permission_roles` r LEFT JOIN `permission_role_permissions` p ON p.`role_id` = r.`id` GROUP BY r.`role_key`")->fetchAll(\PDO::FETCH_KEY_PAIR);
         $this->assertSame(1, (int) $perms['schuladmin']);
+        $this->assertSame(1, (int) $perms['admin']);
         foreach (['schueler', 'lehrkraft', 'erziehungsberechtigte', 'sekretariat', 'schulleitung'] as $key) {
             $this->assertSame(0, (int) $perms[$key], $key);
         }
+    }
+
+    public function testBestehendeSchulinstanzBekommtDieRolleAdminMitAllenRechtenUndMfaPflicht(): void
+    {
+        $this->app->pdo()->exec("DELETE FROM `permission_roles` WHERE `role_key` = 'admin'");
+
+        $this->app->rerunMigrations('0033_admin_role.php');
+
+        $this->assertSame(['role' => 'admin', 'name' => 'Admin'], json_decode($this->createdAudit()[0]['context'], true));
+        $row = $this->app->pdo()->query("SELECT p.`permission`, rs.`protection`, rs.`requires_mfa` FROM `permission_roles` r JOIN `permission_role_permissions` p ON p.`role_id` = r.`id` JOIN `role_settings` rs ON rs.`role_id` = r.`id` WHERE r.`role_key` = 'admin'")->fetchAll(\PDO::FETCH_ASSOC);
+        $this->assertSame([['permission' => '*', 'protection' => 'wildcard', 'requires_mfa' => 1]], $row);
+    }
+
+    public function testVonMehrerenSchuladminsBleibtDerAeltesteAktiveDieUebrigenWerdenAdmin(): void
+    {
+        $invited = '11111111-1111-4111-8111-111111111111';
+        $oldest = '22222222-2222-4222-8222-222222222222';
+        $younger = '33333333-3333-4333-8333-333333333333';
+        foreach ([[$invited, 'invited'], [$oldest, 'active'], [$younger, 'active']] as [$id, $status]) {
+            $this->app->createAccount($id, $status);
+            $this->app->assignRole($id, 'schuladmin');
+        }
+        $this->app->assignRole($younger, 'lehrkraft');
+
+        $this->app->rerunMigrations('0033_admin_role.php');
+        $this->app->rerunMigrations('0033_admin_role.php');
+
+        $roles = $this->app->pdo()->query('SELECT ur.`user_uuid`, GROUP_CONCAT(r.`role_key` ORDER BY r.`role_key`) FROM `permission_user_roles` ur JOIN `permission_roles` r ON r.`id` = ur.`role_id` GROUP BY ur.`user_uuid` ORDER BY ur.`user_uuid`')->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $this->assertSame([$invited => 'admin', $oldest => 'schuladmin', $younger => 'admin,lehrkraft'], $roles);
+        $this->assertSame(['role.revoked', 'role.assigned', 'role.revoked', 'role.assigned'], array_column($this->app->auditLog(), 'action'));
     }
 
     public function testErneutesSetupUeberschreibtAenderungenDerSchuleNicht(): void

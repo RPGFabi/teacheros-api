@@ -199,10 +199,14 @@ final class AccountRepository
         DB::getInstance()->prepare('DELETE FROM `accounts` WHERE `public_user_id` = :id')->execute(['id' => $publicUserId]);
     }
 
-    /** Gibt es ein aktives Konto mit der Rolle $roleKey? */
-    public function existsActiveWithRole(string $roleKey): bool
+    /** Hat das Konto die Rolle $roleKey, gleich welchen Status es hat? */
+    public function hasRole(string $publicUserId, string $roleKey): bool
     {
-        return $this->withRole($roleKey, AccountStatus::Active) !== [];
+        $stmt = DB::getInstance()->prepare(
+            'SELECT 1 FROM `permission_user_roles` ur JOIN `permission_roles` r ON r.`id` = ur.`role_id` WHERE ur.`user_uuid` = :id AND r.`role_key` = :role'
+        );
+        $stmt->execute(['id' => $publicUserId, 'role' => $roleKey]);
+        return $stmt->fetchColumn() !== false;
     }
 
     /**
@@ -256,25 +260,6 @@ final class AccountRepository
         );
         $stmt->execute(array_values($publicUserIds));
         return $stmt->fetchAll(\PDO::FETCH_KEY_PAIR);
-    }
-
-    /** @return list<string> public_user_ids der nur eingeladenen Konten mit der Rolle $roleKey */
-    public function invitedWithRole(string $roleKey): array
-    {
-        return $this->withRole($roleKey, AccountStatus::Invited);
-    }
-
-    /** @return list<string> */
-    private function withRole(string $roleKey, AccountStatus $status): array
-    {
-        $stmt = DB::getInstance()->prepare(
-            'SELECT a.`public_user_id` FROM `accounts` a
-             JOIN `permission_user_roles` ur ON ur.`user_uuid` = a.`public_user_id`
-             JOIN `permission_roles` r ON r.`id` = ur.`role_id`
-             WHERE r.`role_key` = :role AND a.`status` = :status ORDER BY a.`id`'
-        );
-        $stmt->execute(['role' => $roleKey, 'status' => $status->value]);
-        return array_map('strval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
     }
 
     private function findOne(string $where, string $value): ?Account

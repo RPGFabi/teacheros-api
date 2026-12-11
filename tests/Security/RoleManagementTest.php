@@ -45,7 +45,7 @@ final class RoleManagementTest extends TestCase
         $pdo = $this->app->pdo();
         $pdo->exec("DELETE FROM `permission_roles` WHERE `role_key` LIKE 'r\\_%'");
         foreach (StandardRoles::definitions() as $d) {
-            if ($d['key'] === 'schuladmin') {
+            if (in_array($d['key'], ['schuladmin', 'admin'], true)) {
                 continue;
             }
             $pdo->prepare('UPDATE `permission_roles` SET `name` = ?, `description` = ? WHERE `role_key` = ?')->execute([$d['name'], $d['description'], $d['key']]);
@@ -152,7 +152,7 @@ final class RoleManagementTest extends TestCase
 
         $this->assertSame(400, $r['status'], $r['body']);
         $this->assertSame('invalid_request', $r['json']['code']);
-        $this->assertCount(6, $this->call('GET', '/api/roles')['json']['roles']);
+        $this->assertCount(7, $this->call('GET', '/api/roles')['json']['roles']);
     }
 
     // --- Berechtigung ---
@@ -192,7 +192,7 @@ final class RoleManagementTest extends TestCase
         $this->assertSame(403, $r['status']);
         $this->assertSame('permission_not_held', $r['json']['code']);
         $this->assertFormalAddress($r);
-        $this->assertCount(6, $this->call('GET', '/api/roles')['json']['roles']);
+        $this->assertCount(7, $this->call('GET', '/api/roles')['json']['roles']);
 
         $ok = $this->call('POST', '/api/roles', ['name' => 'Passt', 'permissions' => ['accounts.view']], self::MANAGER);
         $this->assertSame(201, $ok['status'], $ok['body']);
@@ -306,11 +306,12 @@ final class RoleManagementTest extends TestCase
     public static function unbearbeitbareRollen(): iterable
     {
         yield 'schuladmin' => ['schuladmin'];
+        yield 'admin' => ['admin'];
         yield 'schueler' => ['schueler'];
     }
 
     #[DataProvider('unbearbeitbareRollen')]
-    public function testSchuladminUndSchuelerSindNichtBearbeitbar(string $key): void
+    public function testSchuladminAdminUndSchuelerSindNichtBearbeitbar(string $key): void
     {
         $before = $this->roleByKey($key);
 
@@ -429,7 +430,7 @@ final class RoleManagementTest extends TestCase
     /** @return iterable<string,array{string}> */
     public static function standardrollen(): iterable
     {
-        foreach (['schuladmin', 'schueler', 'lehrkraft', 'erziehungsberechtigte', 'sekretariat', 'schulleitung'] as $key) {
+        foreach (['schuladmin', 'admin', 'schueler', 'lehrkraft', 'erziehungsberechtigte', 'sekretariat', 'schulleitung'] as $key) {
             yield $key => [$key];
         }
     }

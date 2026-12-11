@@ -123,7 +123,7 @@ final class RoleActionsTest extends TestCase
 
     public function testGeschuetzteRollenSindNichtBearbeitbarUndKeinRechtLaesstSichHinzufuegen(): void
     {
-        foreach (['schuladmin', 'schueler'] as $key) {
+        foreach (['schuladmin', 'admin', 'schueler'] as $key) {
             $role = $this->roles()[$key];
             $actions = $this->actions($role);
             foreach (['edit', 'delete', 'set_mfa'] as $name) {

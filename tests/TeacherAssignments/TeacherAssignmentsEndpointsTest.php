@@ -144,7 +144,7 @@ final class TeacherAssignmentsEndpointsTest extends AssignmentEndpointsTestCase
     public function testKeineStandardrolleHatDasRechtVoreingestellt(): void
     {
         foreach ($this->request('GET', '/api/roles')['json']['roles'] as $role) {
-            if ($role['key'] !== 'schuladmin') {
+            if (!in_array($role['key'], ['schuladmin', 'admin'], true)) {
                 $this->assertNotContains('teacher_assignments.manage', $role['permissions'], $role['key']);
             }
         }

@@ -9,7 +9,7 @@ use TeacherOS\Shared\Exceptions\CodedException;
 
 /**
  * Die Regeln, wann ein Akteur einem Konto ein Einzelrecht gewaehren, entziehen oder zuruecksetzen darf
- * (ADR 0002 B4 und Nachtrag #11, Ticket #36): P2 (alles 403), P6 und "Schuladmin ohne Einzelrechte" (409).
+ * (ADR 0002 B4 und Nachtrag #11, Ticket #36): P2 (alles 403), P6 und "Schuladmin und Admin ohne Einzelrechte" (409).
  * Schwesterklasse von {@see RoleAssignmentRules}; eine Quelle fuer die Ausfuehrung ({@see AccessAdministration})
  * und die Lesesicht ({@see AccountAccessView}: gesperrte Aktion mit Begruendung).
  *
@@ -34,7 +34,7 @@ final class PermissionOverrideRules
      * Warum der Akteur diese Handlung am Konto nicht ausfuehren darf, sonst null. Alle drei Handlungen verlangen,
      * dass der Akteur das Recht selbst effektiv besitzt (das Zuruecksetzen eines entzogenen Einzelrechts gibt das
      * Recht ueber die Rolle zurueck und zaehlt als Gewaehren); sich selbst darf er ohne Wildcard nichts setzen.
-     * P6 und "Schuladmin ohne Einzelrechte" sperren nur Gewaehren und Entziehen: Zuruecksetzen raeumt auf.
+     * P6 und "Schuladmin und Admin ohne Einzelrechte" sperren nur Gewaehren und Entziehen: Zuruecksetzen raeumt auf.
      */
     public function refusal(string $targetId, string $permission, PermissionOverrideAction $action): ?CodedException
     {
@@ -63,7 +63,7 @@ final class PermissionOverrideRules
                 return new CodedException('student_role_exclusive', 409, 'Ein Konto mit der Rolle Schüler/in hat keine Einzelrechte.');
             }
             if ($role->isWildcard()) {
-                return new CodedException('admin_overrides_forbidden', 409, 'Konten mit der Rolle Schuladmin haben keine Einzelrechte.');
+                return new CodedException('admin_overrides_forbidden', 409, 'Konten mit der Rolle Schuladmin oder Admin haben keine Einzelrechte.');
             }
         }
         return null;

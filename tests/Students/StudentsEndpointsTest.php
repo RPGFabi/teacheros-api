@@ -96,7 +96,7 @@ final class StudentsEndpointsTest extends TestCase
         $roles = $this->app->request('GET', '/api/roles', $this->headers(self::ADMIN))['json']['roles'];
 
         foreach ($roles as $role) {
-            if ($role['key'] === 'schuladmin') {
+            if (in_array($role['key'], ['schuladmin', 'admin'], true)) {
                 $this->assertContains('students.view', $role['permissions']);
                 $this->assertContains('students.manage', $role['permissions']);
                 continue;

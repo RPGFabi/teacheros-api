@@ -80,7 +80,7 @@ final class SchoolSettingsEndpointsTest extends TestCase
         $this->assertContains('school_settings.manage', $this->app->request('GET', '/api/me', $this->headers(self::ADMIN))['json']['permissions']);
 
         foreach ($this->app->request('GET', '/api/roles', $this->headers(self::ADMIN))['json']['roles'] as $role) {
-            if ($role['key'] !== 'schuladmin') {
+            if (!in_array($role['key'], ['schuladmin', 'admin'], true)) {
                 $this->assertNotContains('school_settings.manage', $role['permissions'], $role['key']);
             }
         }

@@ -12,7 +12,6 @@ use TeacherOS\Shared\Security\AccountAction;
 use TeacherOS\Shared\Security\AccountRepository;
 use TeacherOS\Shared\Security\DisableLoginCall;
 use TeacherOS\Shared\Security\InactiveReason;
-use TeacherOS\Shared\Security\LastAdminGuard;
 use TeacherOS\Shared\Security\OpenCalls;
 use TeacherOS\Shared\Security\RevocationInitiator;
 use TeacherOS\Shared\Security\SessionEndingCall;
@@ -32,6 +31,11 @@ final class AccountActions
         private readonly AuditLog $audit,
         private readonly AdministrationTransaction $transaction,
     ) {
+    }
+
+    public function endLocalSessions(string $accountId): void
+    {
+        (new AccountRepository())->revokeSessions($accountId);
     }
 
     public function perform(Actor $actor, AccountAction $action, string $targetId, AuthServiceClient $authService): void
@@ -60,10 +64,9 @@ final class AccountActions
     private function deactivate(Actor $actor, string $targetId, AuthServiceClient $authService): void
     {
         $this->transaction->run(function () use ($actor, $targetId): void {
-            LastAdminGuard::lockMutex();
             $target = (new AccountRepository())->lock($targetId);
 
-            AdministrationTransaction::refuse(AccountAction::Deactivate->refusal($actor->accountId, $target, lockAdmins: true));
+            AdministrationTransaction::refuse(AccountAction::Deactivate->refusal($actor->accountId, $target));
 
             (new AccountRepository())->deactivate($targetId, InactiveReason::AdminLocked);
             (new AccountRepository())->addOpenCall($targetId, DisableLoginCall::OPERATION);

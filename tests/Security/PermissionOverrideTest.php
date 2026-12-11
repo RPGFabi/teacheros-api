@@ -342,11 +342,13 @@ final class PermissionOverrideTest extends TestCase
         $this->assertSame([], $this->app->auditLog());
     }
 
-    public function testKontoMitRolleSchuladminErhaeltKeineEinzelrechte(): void
+    #[\PHPUnit\Framework\Attributes\TestWith(['schuladmin'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['admin'])]
+    public function testKontoMitRolleSchuladminOderAdminErhaeltKeineEinzelrechte(string $role): void
     {
         $this->asAdmin();
         $this->app->createAccount(self::TARGET, 'active');
-        $this->app->assignRole(self::TARGET, 'schuladmin');
+        $this->app->assignRole(self::TARGET, $role);
 
         foreach ([$this->grant('accounts.view'), $this->withdraw('accounts.view')] as $r) {
             $this->assertSame(409, $r['status']);

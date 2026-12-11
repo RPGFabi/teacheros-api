@@ -420,23 +420,7 @@ final class RoleAssignmentTest extends TestCase
         $this->assertSame('permission_not_held', $r['json']['code']);
     }
 
-    public function testSchuladminRolleVergebenUndEntziehenNurDurchSchuladmins(): void
-    {
-        $this->target();
-        $this->verwalter('roles.assign', 'roles.manage', 'permissions.assign', 'accounts.view', 'accounts.invite');
-        $admin = $this->roleId('schuladmin');
-
-        $r = $this->assign($admin, self::VERWALTER);
-        $this->assertSame(403, $r['status']);
-        $this->assertSame('permission_not_held', $r['json']['code'], 'auch mit allen Katalogrechten ohne Wildcard');
-
-        $this->asAdmin();
-        $this->assertSame(200, $this->assign($admin)['status']);
-        $this->assertSame(['schuladmin'], $this->roleKeysOf(self::TARGET));
-        $this->assertSame('permission_not_held', $this->revoke($admin, self::VERWALTER)['json']['code']);
-    }
-
-    // ---- P6 und Schuladmin ohne Einzelrechte -----------------------------------------------
+    // ---- P6 und Admin ohne Einzelrechte ----------------------------------------------------
 
     public function testKontoMitSchuelerrolleErhaeltKeineWeitereRolle(): void
     {
@@ -482,13 +466,13 @@ final class RoleAssignmentTest extends TestCase
         $this->assertSame([], $this->roleKeysOf(self::TARGET));
     }
 
-    public function testSchuladminRolleAnKontoMitEinzelrechtenIst409AdminOverridesForbidden(): void
+    public function testAdminRolleAnKontoMitEinzelrechtenIst409AdminOverridesForbidden(): void
     {
         $this->asAdmin();
         $this->target();
         $this->app->grantPermission(self::TARGET, 'accounts.view');
 
-        $r = $this->assign($this->roleId('schuladmin'));
+        $r = $this->assign($this->roleId('admin'));
 
         $this->assertSame(409, $r['status']);
         $this->assertSame('admin_overrides_forbidden', $r['json']['code']);
@@ -550,7 +534,7 @@ final class RoleAssignmentTest extends TestCase
         $this->assertNotEmpty($actions[$zuviel]['reason']);
         $this->assertSame('student_role_exclusive', $actions[$this->roleId('schueler')]['code'] ?? null);
         $this->assertCount(count($r['json']['role_actions']), array_unique(array_column($r['json']['role_actions'], 'role_id')));
-        $this->assertSame(6 + 2, count($r['json']['role_actions']), 'eine Aktion je Rolle der Schulinstanz');
+        $this->assertSame(7 + 2, count($r['json']['role_actions']), 'eine Aktion je Rolle der Schulinstanz');
     }
 
     public function testDetailMeldetSelbstZuweisungAlsGesperrteAktion(): void

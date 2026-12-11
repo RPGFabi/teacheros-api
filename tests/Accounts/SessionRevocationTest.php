@@ -17,7 +17,6 @@ use TeacherOS\Tests\Support\TestTokens;
 final class SessionRevocationTest extends TestCase
 {
     private const ADMIN = '11111111-1111-4111-8111-111111111111';
-    private const ADMIN2 = '22222222-2222-4222-8222-222222222222';
     private const TARGET = '33333333-3333-4333-8333-333333333333';
     private const REVOKER = '44444444-4444-4444-8444-444444444444';
 
@@ -349,24 +348,13 @@ final class SessionRevocationTest extends TestCase
     public function testNurFuerKontoseDessenRechteManAlleSelbstHatP2(): void
     {
         $this->revoker();
-        $this->app->assignRole(self::TARGET, 'schuladmin');
+        $this->app->grantPermission(self::TARGET, 'roles.manage');
 
         $r = $this->revoke(self::TARGET, self::REVOKER);
 
         $this->assertSame([403, 'permission_not_held'], [$r['status'], $r['json']['code']]);
         $this->assertNull($this->boundary());
         $this->assertSame([], $this->stub->revokeSessionsCalls());
-    }
-
-    public function testEinSchuladminDarfEinenAnderenSchuladminWiderrufen(): void
-    {
-        $this->app->createAccount(self::ADMIN2, 'active');
-        $this->app->assignRole(self::ADMIN2, 'schuladmin');
-
-        $r = $this->revoke(self::ADMIN2);
-
-        $this->assertSame(200, $r['status']);
-        $this->assertNotNull($this->boundary(self::ADMIN2));
     }
 
     public function testDasEigeneKontoIst409SelfRevocation(): void
@@ -409,7 +397,7 @@ final class SessionRevocationTest extends TestCase
     public function testDieLesesichtNenntDieAktionMitErlaubnisOderBegruendung(): void
     {
         $this->revoker();
-        $this->app->assignRole(self::TARGET, 'schuladmin');
+        $this->app->assignRole(self::TARGET, 'admin');
 
         $admin = $this->as(self::ADMIN, 'GET', '/api/accounts/' . self::TARGET . '/access');
         $limited = $this->as(self::REVOKER, 'GET', '/api/accounts/' . self::TARGET . '/access');
@@ -417,7 +405,7 @@ final class SessionRevocationTest extends TestCase
 
         $find = static fn (array $r) => array_values(array_filter($r['json']['account_actions'], static fn ($a) => $a['action'] === 'revoke_sessions'))[0] ?? null;
         $this->assertSame(['action' => 'revoke_sessions', 'allowed' => true, 'code' => null, 'reason' => null], $find($admin));
-        $this->assertSame(['revoke_sessions', false, 'permission_not_held'], [$find($limited)['action'], $find($limited)['allowed'], $find($limited)['code']]);
+        $this->assertSame(['revoke_sessions', false, 'schuladmin_required'], [$find($limited)['action'], $find($limited)['allowed'], $find($limited)['code']]);
         $this->assertSame([false, 'self_revocation'], [$find($self)['allowed'], $find($self)['code']]);
     }
 
