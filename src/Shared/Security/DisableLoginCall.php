@@ -19,11 +19,11 @@ final class DisableLoginCall implements OpenCallHandler
     /** Ein Konto, das nicht (mehr) deaktiviert ist, braucht keine Sperre. */
     public function isObsolete(Account $account): bool
     {
-        return $account->status !== AccountStatus::Inactive || $account->inactiveReason === null;
+        return $account->status !== AccountStatus::Inactive || $account->lockState->inactiveReason === null;
     }
 
     public function execute(Account $account, AuthServiceClient $authService): void
     {
-        $authService->disableLogin($account->publicUserId, ($account->inactiveReason ?? throw new \LogicException('Ein Konto ohne Sperrgrund hat keine offene Sperre.'))->value);
+        $authService->disableLogin($account->publicUserId, ($account->lockState->inactiveReason ?? throw new \LogicException('Ein Konto ohne Sperrgrund hat keine offene Sperre.'))->value);
     }
 }

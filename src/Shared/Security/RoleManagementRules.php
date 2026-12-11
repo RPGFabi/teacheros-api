@@ -16,10 +16,6 @@ use TeacherOS\Shared\Exceptions\CodedException;
  */
 final class RoleManagementRules
 {
-    public const EDIT = 'edit';
-    public const DELETE = 'delete';
-    public const SET_MFA = 'set_mfa';
-
     private readonly ActorPermissions $actor;
     /** @var list<string> */
     private readonly array $heldRoleIds;
@@ -41,41 +37,35 @@ final class RoleManagementRules
 
     /**
      * Warum der Akteur diese Aktion an der Rolle nicht ausfuehren darf, sonst null.
-     *
-     * @param array<string,mixed> $role Zeile von {@see RoleOverview::list()}
-     * @param self::EDIT|self::DELETE|self::SET_MFA $action
      */
-    public function refusal(array $role, string $action): ?CodedException
+    public function refusal(Role $role, RoleManagementAction $action): ?CodedException
     {
         if (($refusal = $this->managementRefusal()) !== null) {
             return $refusal;
         }
-        $protection = RoleProtection::from($role['protection']);
         return match ($action) {
-            self::EDIT => $this->editRefusal($protection),
-            self::DELETE => $this->deleteRefusal($role, $protection),
-            self::SET_MFA => $this->editRefusal($protection) ?? $this->mfaRefusal($protection),
+            RoleManagementAction::Edit => $this->editRefusal($role->protection),
+            RoleManagementAction::Delete => $this->deleteRefusal($role),
+            RoleManagementAction::SetMfa => $this->editRefusal($role->protection) ?? $this->mfaRefusal($role->protection),
         };
     }
 
     /**
      * Warum der Akteur dieses Recht der Rolle nicht hinzufuegen darf, sonst null. Ohne Wildcard (P2) nur ein selbst
      * besessenes Recht, und nie zu einer Rolle, die der Akteur selbst innehat. `$role` null = fuer eine neue Rolle.
-     *
-     * @param array<string,mixed>|null $role Zeile von {@see RoleOverview::list()}
      */
-    public function addPermissionRefusal(?array $role, string $permission): ?CodedException
+    public function addPermissionRefusal(?Role $role, string $permission): ?CodedException
     {
         if (($refusal = $this->managementRefusal()) !== null) {
             return $refusal;
         }
-        if ($role !== null && ($refusal = $this->editRefusal(RoleProtection::from($role['protection']))) !== null) {
+        if ($role !== null && ($refusal = $this->editRefusal($role->protection)) !== null) {
             return $refusal;
         }
         if (!$this->actor->isBoundByP2()) {
             return null;
         }
-        if ($role !== null && in_array($role['id'], $this->heldRoleIds, true)) {
+        if ($role !== null && in_array($role->id, $this->heldRoleIds, true)) {
             return new CodedException('self_escalation', 403, 'Eine Rolle, die Sie selbst innehaben, können Sie nicht erweitern.');
         }
         return $this->actor->can($permission)
@@ -85,24 +75,23 @@ final class RoleManagementRules
 
     private function editRefusal(RoleProtection $protection): ?CodedException
     {
-        return $protection === RoleProtection::Wildcard || $protection === RoleProtection::Protected
+        return !$protection->allowsEditing()
             ? new CodedException('role_protected', 409, 'Diese Rolle ist geschützt und lässt sich nicht bearbeiten.')
             : null;
     }
 
     private function mfaRefusal(RoleProtection $protection): ?CodedException
     {
-        return $protection === RoleProtection::Custom
+        return $protection->isCustom()
             ? null
             : new CodedException('role_protected', 409, 'Das MFA-Merkmal einer Standardrolle ist fest.');
     }
 
-    /** @param array<string,mixed> $role */
-    private function deleteRefusal(array $role, RoleProtection $protection): ?CodedException
+    private function deleteRefusal(Role $role): ?CodedException
     {
-        if ($protection !== RoleProtection::Custom) {
+        if (!$role->protection->isCustom()) {
             return new CodedException('role_protected', 409, 'Standardrollen lassen sich nicht löschen.');
         }
-        return $role['account_count'] > 0 ? new CodedException('role_in_use', 409, 'Die Rolle ist noch Konten zugewiesen.') : null;
+        return $role->accountCount > 0 ? new CodedException('role_in_use', 409, 'Die Rolle ist noch Konten zugewiesen.') : null;
     }
 }

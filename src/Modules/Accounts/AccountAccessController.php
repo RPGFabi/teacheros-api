@@ -10,14 +10,18 @@ use TeacherOS\Shared\Audit\Actor;
 use TeacherOS\Shared\Exceptions\CodedException;
 use TeacherOS\Shared\Security\AccessAdministration;
 use TeacherOS\Shared\Security\AccountAccessView;
+use TeacherOS\Shared\Security\AccountAction;
 use TeacherOS\Shared\Security\AuthenticationMiddleware;
-use TeacherOS\Shared\Security\OpenCalls;
+use TeacherOS\Shared\Security\PermissionOverrideAction;
+use TeacherOS\Shared\Security\RoleAssignmentAction;
 
 /**
- * Zuweisungen eines Kontos (Ticket #34): Kontodetail lesen (`accounts.view` und eines der drei Verwaltungsrechte),
- * Rollen einzeln vergeben und entziehen (`roles.assign`), Einzelrechte gewaehren, entziehen und zuruecksetzen
- * (`permissions.assign`); das prueft jeweils die Route. Fehler mit Code uebersetzt der ApiRouter.
- * Alle Aenderungen laufen ueber {@see AccessAdministration}; jede Antwort ist die aktuelle Lesesicht.
+ * Zuweisungen und Aktionen eines Kontos: Kontodetail lesen (Ticket #34), Rollen einzeln vergeben und entziehen
+ * ({@see RoleAssignmentAction}), Einzelrechte gewaehren, entziehen und zuruecksetzen ({@see PermissionOverrideAction},
+ * Ticket #36) und die Aktionen am Konto selbst ({@see AccountAction}). Rechte prueft jeweils die Route, Fehler mit Code
+ * uebersetzt der ApiRouter. Alle Aenderungen laufen ueber {@see AccessAdministration}; jede Antwort ist die aktuelle
+ * Lesesicht. Scheitert bei einer Kontoaktion nur der Abgleich mit dem Anmeldedienst, ist die Antwort 200 und die Lesesicht
+ * nennt den Aufruf in `account.open_calls` ("Abgleich offen").
  */
 final class AccountAccessController
 {
@@ -32,84 +36,34 @@ final class AccountAccessController
         if (!is_string($roleId) || trim($roleId) === '') {
             throw new CodedException('role_required', 400, 'Bitte eine Rolle angeben.');
         }
-        self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->assignRole($actor, $accountId, trim($roleId)));
+        self::changeRole($request, $response, trim($roleId), RoleAssignmentAction::Assign);
     }
 
     public static function revoke(Request $request, Response $response): void
     {
-        $roleId = (string) $request->getParam('roleId');
-        self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->revokeRole($actor, $accountId, $roleId));
+        self::changeRole($request, $response, (string) $request->getParam('roleId'), RoleAssignmentAction::Revoke);
     }
 
-    /** Einzelrecht gewaehren (Ticket #36). */
-    public static function grantPermission(Request $request, Response $response): void
+    /** Handler fuer `POST /api/accounts/:id/permissions/<aktion>` mit `{permission}`. */
+    public static function permissionOverride(PermissionOverrideAction $action): \Closure
     {
-        $permission = self::permissionFrom($request);
-        self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->grantPermission($actor, $accountId, $permission));
+        return static function (Request $request, Response $response) use ($action): void {
+            $permission = self::permissionFrom($request);
+            self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->changePermissionOverride($actor, $accountId, $permission, $action));
+        };
     }
 
-    /** Einzelrecht entziehen, trotz Rolle (Ticket #36). */
-    public static function withdrawPermission(Request $request, Response $response): void
+    /** Handler fuer `POST /api/accounts/:id/<pfad der Aktion>` ({@see AccountAction::path()}). */
+    public static function accountAction(AccountAction $action): \Closure
     {
-        $permission = self::permissionFrom($request);
-        self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->withdrawPermission($actor, $accountId, $permission));
+        return static function (Request $request, Response $response) use ($action): void {
+            self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->performAccountAction($actor, $action, $accountId));
+        };
     }
 
-    /** Einzelrecht zuruecksetzen (Ticket #36): es gilt wieder, was die Rollen ergeben. */
-    public static function clearPermission(Request $request, Response $response): void
+    private static function changeRole(Request $request, Response $response, string $roleId, RoleAssignmentAction $action): void
     {
-        $permission = self::permissionFrom($request);
-        self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->clearPermissionOverride($actor, $accountId, $permission));
-    }
-
-    /**
-     * Konto deaktivieren (Ticket #41). Antwort: die aktuelle Lesesicht. Nach dem lokalen Commit gleicht der Dienst die
-     * Deaktivierung mit dem Anmeldedienst ab (Ticket #42); scheitert das, bleibt sie bestehen, die Antwort ist 200 und die
-     * Lesesicht nennt den Aufruf in `account.open_calls` ("Abgleich offen", mit `rejection_code` bei fachlicher Ablehnung; daneben bleiben
-     * `account.login_sync_pending` und `account.login_sync_error` fuer die Sperre).
-     */
-    public static function deactivate(Request $request, Response $response): void
-    {
-        self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->deactivateAccount($actor, $accountId));
-    }
-
-    /**
-     * Konto reaktivieren (Ticket #43): zuerst `enable-login`, dann lokal `active`. Fehler: fachliche Ablehnungen des Anmeldedienstes
-     * (409 `self_deleted`, `email_unconfirmed`), 502 `auth_unavailable`; dann ist lokal nichts geaendert. Antwort: die aktuelle Lesesicht.
-     */
-    public static function reactivate(Request $request, Response $response): void
-    {
-        self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->reactivateAccount($actor, $accountId));
-    }
-
-    /**
-     * Sitzungswiderruf durch die Verwaltung (Ticket #48): beendet alle Sitzungen eines aktiven Kontos. Scheitert der Aufruf an
-     * den Anmeldedienst, bleibt der Widerruf bestehen (200); die Lesesicht nennt ihn in `account.open_calls`, und jedes Token des
-     * Kontos wird abgelehnt, bis er nachgeholt ist. Fehler: 403 `forbidden`/`permission_not_held`, 409 `self_revocation`/`account_not_active`.
-     */
-    public static function revokeSessions(Request $request, Response $response): void
-    {
-        self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->revokeSessions($actor, $accountId));
-    }
-
-    /**
-     * TOTP-Zuruecksetzung durch die Verwaltung (Ticket #49): schliesst den Sitzungswiderruf ein, fuer aktive und deaktivierte Konten.
-     * Scheitert der Aufruf an den Anmeldedienst, bleibt sie bestehen (200); die Lesesicht nennt ihn in `account.open_calls`, und jedes
-     * Token des Kontos wird abgelehnt, bis er nachgeholt ist. Fehler: 403 `forbidden`/`permission_not_held`, 409 `self_totp_reset`/`account_not_active`.
-     */
-    public static function resetTotp(Request $request, Response $response): void
-    {
-        self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->resetTotp($actor, $accountId));
-    }
-
-    /**
-     * "Abgleich wiederholen" (Tickets #42, #47): holt alle offenen Aufrufe in fester Reihenfolge nach (Sperre, Sitzungswiderruf,
-     * TOTP-Zuruecksetzung). Kein Audit-Eintrag. Fehler: 409 `sync_not_pending`, 502 `auth_unavailable`, fachliche Ablehnung mit
-     * Status und Code des Anmeldedienstes (der Aufruf bleibt offen, der Code wird festgehalten). Antwort: die aktuelle Lesesicht.
-     */
-    public static function resyncLogin(Request $request, Response $response): void
-    {
-        self::change($request, $response, fn (Actor $actor, string $accountId) => (new OpenCalls())->resync($accountId));
+        self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->changeRole($actor, $accountId, $roleId, $action));
     }
 
     /** Fuehrt eine Aenderung am Konto der Route aus und antwortet mit der aktuellen Lesesicht. @param callable(Actor, string): void $change */

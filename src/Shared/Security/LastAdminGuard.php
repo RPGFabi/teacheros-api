@@ -43,7 +43,7 @@ final class LastAdminGuard
     public static function lockMutex(): void
     {
         $stmt = DB::getInstance()->prepare('SELECT `id` FROM `permission_roles` WHERE `role_key` = :role FOR UPDATE');
-        $stmt->execute(['role' => AccessAdministration::ROLE_SCHULADMIN]);
+        $stmt->execute(['role' => StandardRoles::SCHULADMIN]);
     }
 
     /** @return list<string> */
@@ -55,7 +55,7 @@ final class LastAdminGuard
              JOIN `permission_roles` r ON r.`id` = ur.`role_id`
              WHERE r.`role_key` = :role AND a.`status` = :status ORDER BY a.`id`' . ($lock ? ' FOR UPDATE' : '')
         );
-        $stmt->execute(['role' => AccessAdministration::ROLE_SCHULADMIN, 'status' => AccountStatus::Active->value]);
+        $stmt->execute(['role' => StandardRoles::SCHULADMIN, 'status' => AccountStatus::Active->value]);
         return array_map('strval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
     }
 }

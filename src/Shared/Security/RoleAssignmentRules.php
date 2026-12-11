@@ -21,7 +21,7 @@ final class RoleAssignmentRules
 
     /**
      * @param string|null $actorId Konto des Akteurs; null = Betreiber (CLI), von P2 ausgenommen wie ein Wildcard-Konto
-     * @param array<string,array<string,mixed>> $rolesById Zeilen von {@see RoleOverview::list()} nach Rollen-ID
+     * @param array<string,Role> $rolesById {@see RoleOverview::byId()}
      * @param bool $lockAdmins true beim Ausfuehren (in der Transaktion): P3 sperrt den Kreis der Schuladmins ({@see LastAdminGuard});
      *                         false in der Lesesicht, die nichts sperrt
      */
@@ -32,13 +32,12 @@ final class RoleAssignmentRules
     }
 
     /**
-     * Warum der Akteur diese Rolle dem Konto nicht vergeben ($assign) bzw. nicht entziehen darf, sonst null.
+     * Warum der Akteur diese Rolle dem Konto nicht vergeben bzw. nicht entziehen darf, sonst null.
      * Vergeben einer schon vorhandenen Rolle ist kein Verstoss (es geschieht nichts).
-     *
-     * @param array<string,mixed> $role Zeile von {@see RoleOverview::list()}
      */
-    public function refusal(string $targetId, array $role, bool $assign): ?CodedException
+    public function refusal(string $targetId, Role $role, RoleAssignmentAction $action): ?CodedException
     {
+        $assign = $action->grantsRole();
         if ($this->actor->isBoundByP2()) {
             if ($assign && $this->actor->isSelf($targetId)) {
                 return new CodedException('self_escalation', 403, 'Sie können sich selbst keine Rolle geben.');
@@ -48,37 +47,36 @@ final class RoleAssignmentRules
             }
         }
         if (!$assign) {
-            return $role['key'] === AccessAdministration::ROLE_SCHULADMIN ? (new LastAdminGuard())->refusal([$targetId], $this->lockAdmins) : null;
+            return $role->isSchuladmin() ? (new LastAdminGuard())->refusal([$targetId], $this->lockAdmins) : null;
         }
         return $this->exclusivityRefusal($targetId, $role);
     }
 
-    /** @param array<string,mixed> $role */
-    private function actorHoldsAll(array $role): bool
+    private function actorHoldsAll(Role $role): bool
     {
-        if ($role['all_permissions']) {
+        if ($role->allPermissions) {
             return false;
         }
-        return $this->actor->canAll($role['permissions']);
+        return $this->actor->canAll($role->permissions);
     }
 
-    /** @param array<string,mixed> $role */
-    private function exclusivityRefusal(string $targetId, array $role): ?CodedException
+    private function exclusivityRefusal(string $targetId, Role $role): ?CodedException
     {
         $access = $this->service->getUserAccess($targetId);
-        if (in_array($role['id'], $access['role_ids'], true)) {
+        if (in_array($role->id, $access['role_ids'], true)) {
             return null;
         }
-        $heldKeys = array_map(fn (string $id) => $this->rolesById[$id]['key'] ?? '', $access['role_ids']);
         $student = new CodedException('student_role_exclusive', 409, 'Ein Konto mit der Rolle Schüler/in hat keine weitere Rolle und keine Einzelrechte.');
 
-        if ($role['key'] === StandardRoles::SCHUELER) {
+        if ($role->isStudent()) {
             return $access['role_ids'] !== [] || $access['overrides'] !== [] ? $student : null;
         }
-        if (in_array(StandardRoles::SCHUELER, $heldKeys, true)) {
-            return $student;
+        foreach ($access['role_ids'] as $heldId) {
+            if (($this->rolesById[$heldId] ?? null)?->isStudent()) {
+                return $student;
+            }
         }
-        if ($role['protection'] === RoleProtection::Wildcard->value && $access['overrides'] !== []) {
+        if ($role->isWildcard() && $access['overrides'] !== []) {
             return new CodedException('admin_overrides_forbidden', 409, 'Konten mit Einzelrechten können nicht Schuladmin werden. Setzen Sie die Einzelrechte zuerst zurück.');
         }
         return null;

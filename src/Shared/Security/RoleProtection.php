@@ -17,4 +17,16 @@ enum RoleProtection: string
     case Protected = 'protected';
     case Standard = 'standard';
     case Custom = 'custom';
+
+    /** Lassen sich Name, Beschreibung und Rechte aendern? */
+    public function allowsEditing(): bool
+    {
+        return $this === self::Standard || $this === self::Custom;
+    }
+
+    /** Laesst sich die Rolle loeschen und ihr MFA-Merkmal aendern (nur eigene Rollen)? */
+    public function isCustom(): bool
+    {
+        return $this === self::Custom;
+    }
 }

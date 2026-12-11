@@ -56,7 +56,7 @@ final class AccountAccessView
     {
         return array_map(
             static fn (OpenCall $call) => ['operation' => $call->operation, 'rejection_code' => $call->rejectionCode],
-            (new OpenCalls())->ordered($account->openCalls),
+            (new OpenCalls())->ordered($account->lockState->openCalls),
         );
     }
 
@@ -77,18 +77,11 @@ final class AccountAccessView
         $assigned = [];
         foreach ($roles as $id => $role) {
             $isHeld = isset($held[$id]);
-            $refusal = $rules->refusal($accountId, $role, !$isHeld);
-            $actions[] = [
-                'role_id' => $id,
-                'role_key' => $role['key'],
-                'role_name' => $role['name'],
-                'action' => $isHeld ? 'revoke' : 'assign',
-                'allowed' => $refusal === null,
-                'code' => $refusal?->errorCode,
-                'reason' => $refusal?->getMessage(),
-            ];
+            $action = RoleAssignmentAction::forHeld($isHeld);
+            $actions[] = ['role_id' => $id, 'role_key' => $role->key, 'role_name' => $role->name, 'action' => $action->value]
+                + ActionOutcome::of($rules->refusal($accountId, $role, $action));
             if ($isHeld) {
-                $assigned[] = ['id' => $id, 'key' => $role['key'], 'name' => $role['name'], 'protection' => $role['protection'], 'requires_mfa' => $role['requires_mfa']];
+                $assigned[] = $role->summary();
             }
         }
 
@@ -110,12 +103,13 @@ final class AccountAccessView
     {
         $data = ['id' => $account->publicUserId];
         if ($this->mayReadAccount($viewerId)) {
+            $lock = $account->lockState;
             $data += [
                 'email' => $account->email,
                 'login_name' => $account->loginName,
                 'status' => $account->status->value,
-                'inactive_since' => $account->inactiveSince === null ? null : gmdate('c', $account->inactiveSince),
-                'inactive_reason' => $account->inactiveReason?->value,
+                'inactive_since' => $lock->inactiveSince === null ? null : gmdate('c', $lock->inactiveSince),
+                'inactive_reason' => $lock->inactiveReason?->value,
                 'login_sync_pending' => $account->openCall(DisableLoginCall::OPERATION) !== null,
                 'login_sync_error' => $account->openCall(DisableLoginCall::OPERATION)?->rejectionCode,
                 'open_calls' => $this->openCalls($account),
@@ -125,35 +119,25 @@ final class AccountAccessView
     }
 
     /**
-     * Die Aktionen am Konto selbst fuer den Betrachter ({@see AccountAction}), je mit `allowed`, bei Sperre `code` und
-     * `reason` aus den Regeln: `deactivate` (Ticket #41, {@see AccountDeactivationRules}); `revoke_sessions` (Ticket #48, {@see AccountRevocationRules}); `reset_totp` (Ticket #49, {@see AccountTotpResetRules}); `resync_login` ("Abgleich wiederholen",
-     * Tickets #42, #47) nur solange ein Aufruf offen ist, erlaubt mit einem der Konto-Rechte ({@see PermissionCatalog::ACCOUNT_ACTION_RIGHTS}); `reactivate` (Ticket #43,
-     * {@see AccountReactivationRules}) nur bei deaktivierten Konten.
+     * Die Aktionen am Konto selbst fuer den Betrachter, in der Reihenfolge von {@see AccountAction} und nur, wenn sie angeboten
+     * werden ({@see AccountAction::isOffered()}), je mit `allowed`, bei Sperre `code` und `reason` aus den Regeln
+     * ({@see AccountAction::refusal()}).
      *
      * @return list<array{action:string,allowed:bool,code:?string,reason:?string}>
      */
     private function accountActions(Account $account, ?string $viewerId): array
     {
-        $actions = [$this->accountAction(AccountAction::Deactivate, (new AccountDeactivationRules($viewerId))->refusal($account))];
-        $actions[] = $this->accountAction(AccountAction::RevokeSessions, (new AccountRevocationRules($viewerId))->refusal($account));
-        $actions[] = $this->accountAction(AccountAction::ResetTotp, (new AccountTotpResetRules($viewerId))->refusal($account));
-        if ($account->openCalls !== []) {
-            $actions[] = $this->accountAction(AccountAction::ResyncLogin, (new AccountActionRules($viewerId, AccountAction::ResyncLogin))->rightRefusal());
-        }
-        if ($account->status === AccountStatus::Inactive) {
-            $actions[] = $this->accountAction(AccountAction::Reactivate, (new AccountReactivationRules($viewerId))->refusal($account));
+        $actions = [];
+        foreach (AccountAction::cases() as $action) {
+            if ($action->isOffered($account)) {
+                $actions[] = ['action' => $action->value] + ActionOutcome::of($action->refusal($viewerId, $account));
+            }
         }
         return $actions;
     }
 
-    /** @return array{action:string,allowed:bool,code:?string,reason:?string} */
-    private function accountAction(AccountAction $action, ?CodedException $refusal): array
-    {
-        return ['action' => $action->value, 'allowed' => $refusal === null, 'code' => $refusal?->errorCode, 'reason' => $refusal?->getMessage()];
-    }
-
     /**
-     * @param array<string,array<string,mixed>> $roles
+     * @param array<string,Role> $roles
      * @param array{role_ids:list<string>,overrides:array<string,string>} $access
      * @return list<array{key:string,name:string,group:string,effective:bool,sources:list<array<string,string>>}>
      */
@@ -166,12 +150,12 @@ final class AccountAccessView
             if ($role === null) {
                 continue;
             }
-            foreach ($role['permissions'] as $permission) {
-                $sources[$permission][] = ['kind' => 'role', 'role_id' => $roleId, 'role_key' => $role['key'], 'role_name' => $role['name']];
+            foreach ($role->permissions as $permission) {
+                $sources[$permission][] = ['kind' => 'role', 'role_id' => $roleId, 'role_key' => $role->key, 'role_name' => $role->name];
             }
         }
         foreach ($access['overrides'] as $permission => $mode) {
-            $sources[$permission][] = ['kind' => $mode === 'added' ? 'individual' : 'withdrawn'];
+            $sources[$permission][] = ['kind' => OverrideMode::from($mode)->sourceKind()];
         }
 
         $result = [];
@@ -188,7 +172,7 @@ final class AccountAccessView
      * Konto ein Einzelrecht (gewaehrt oder entzogen) dazu hat, sonst `withdraw`, wenn es das Recht effektiv hat,
      * sonst `grant`. Gesperrte Aktionen nennen `code` und `reason` aus {@see PermissionOverrideRules}.
      *
-     * @param array<string,array<string,mixed>> $roles
+     * @param array<string,Role> $roles
      * @param array{role_ids:list<string>,overrides:array<string,string>} $access
      * @return list<array{permission:string,name:string,group:string,action:string,allowed:bool,code:?string,reason:?string}>
      */
@@ -198,19 +182,9 @@ final class AccountAccessView
         $rules = new PermissionOverrideRules($viewerId, $roles);
         $result = [];
         foreach (PermissionCatalog::entries() as $entry) {
-            $action = isset($access['overrides'][$entry['key']])
-                ? PermissionOverrideRules::CLEAR
-                : ($effective->can($entry['key']) ? PermissionOverrideRules::WITHDRAW : PermissionOverrideRules::GRANT);
-            $refusal = $rules->refusal($accountId, $entry['key'], $action);
-            $result[] = [
-                'permission' => $entry['key'],
-                'name' => $entry['name'],
-                'group' => $entry['group'],
-                'action' => $action,
-                'allowed' => $refusal === null,
-                'code' => $refusal?->errorCode,
-                'reason' => $refusal?->getMessage(),
-            ];
+            $action = PermissionOverrideAction::forState(isset($access['overrides'][$entry['key']]), $effective->can($entry['key']));
+            $result[] = ['permission' => $entry['key'], 'name' => $entry['name'], 'group' => $entry['group'], 'action' => $action->value]
+                + ActionOutcome::of($rules->refusal($accountId, $entry['key'], $action));
         }
         return $result;
     }
