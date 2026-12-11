@@ -56,19 +56,24 @@ final class Loans
     }
 
     /**
-     * Gibt das Exemplar mit dieser Nummer an die Schueler/in aus.
+     * Gibt das Exemplar mit dieser Nummer an die Schueler/in aus. Ein Schaden, den das Exemplar schon hatte, kann als Text mitkommen
+     * (wie bei der Rueckgabe, Source of Truth 17.17 Nr. 9): er entsteht in derselben Transaktion, haengt aber an keiner Ausleihe, denn es ist
+     * nicht der Schaden dieser Schueler/in.
      *
-     * @return array{loan:array<string,mixed>}
+     * @return array{loan:array<string,mixed>,damage_id:?string}
      * @throws CodedException `copy_not_found` (404, auch ohne Sicht), `forbidden` (403), `invalid_request` (400), `student_not_found` (404),
      *     `student_left` (409), `copy_discarded` (409), `copy_on_loan` (409, mit `loan_id`, `student_id`, `student_name`, `class_name`, `same_student`)
      */
-    public function issue(string $accountId, mixed $studentId, mixed $number): array
+    public function issue(string $accountId, mixed $studentId, mixed $number, mixed $damage = null): array
     {
         $studentId = is_string($studentId) && $studentId !== '' ? $studentId : throw new CodedException('invalid_request', 400, 'Bitte die Schüler/in angeben (student_id).');
         $copy = $this->copy($accountId, $number);
         $id = Uuid::v4();
         $today = $this->clock->today();
-        Transactions::run(function () use ($accountId, $studentId, $copy, $id, $today): void {
+        $input = self::damageInput($damage, $today);
+        $damageId = null;
+        Transactions::run(function () use ($accountId, $studentId, $copy, $id, $today, $input, &$damageId): void {
+            $damageId = null;
             $item = $this->items->find($copy['id'], LockMode::Update) ?? throw self::copyNotFound();
             if ($item->isDiscarded()) {
                 throw new CodedException('copy_discarded', 409, 'Das Exemplar ist ausgetragen und kann nicht ausgeliehen werden.');
@@ -85,9 +90,12 @@ final class Loans
                 throw new CodedException('student_left', 409, 'Die Schüler/in ist ausgetreten. Bücher werden nur an Schüler/innen ausgegeben, die an der Schule sind.');
             }
             $this->repository->insert($id, $item->id, $studentId, $item->areaId, $today, $accountId);
+            if ($input !== null) {
+                $damageId = $this->damages->record($accountId, $item->areaId, Damage::SUBJECT_ITEM, $item->id, $input->description, $input->day);
+            }
             $this->audit->record(Actor::account($accountId), AuditLog::INVENTORY_LOAN_ISSUED, 'inventory_loan', $id, ['area_id' => $item->areaId, 'item_id' => $item->id, 'student_id' => $studentId]);
         });
-        return ['loan' => $this->presented($id)];
+        return ['loan' => $this->presented($id), 'damage_id' => $damageId];
     }
 
     /**
@@ -100,7 +108,7 @@ final class Loans
     {
         $copy = $this->copy($accountId, $number);
         $today = $this->clock->today();
-        $input = $damage === null || (is_string($damage) && Text::clean($damage) === '') ? null : DamageInput::fromInput($damage, null, $today);
+        $input = self::damageInput($damage, $today);
         $loanId = null;
         $damageId = null;
         Transactions::run(function () use ($accountId, $copy, $today, $input, &$loanId, &$damageId): void {
@@ -274,6 +282,12 @@ final class Loans
         }
         $this->access->authorize($accountId, InventoryAccessPolicy::MANAGE_CONTENT, $row['area_id'], self::copyNotFound());
         return $row;
+    }
+
+    /** Der Schadenstext aus einer Anfrage: leer oder fehlend ist kein Schaden, sonst geprueft wie bei der Meldung. @throws CodedException `invalid_request` (400) */
+    private static function damageInput(mixed $damage, string $today): ?DamageInput
+    {
+        return $damage === null || (is_string($damage) && Text::clean($damage) === '') ? null : DamageInput::fromInput($damage, null, $today);
     }
 
     private function onLoan(Loan $open, string $studentId): CodedException

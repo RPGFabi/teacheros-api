@@ -22,8 +22,12 @@ final class StockEntry
     ) {
     }
 
-    /** @param array<string,string> $loginNames Anmeldename nach Konto-Kennung @return array<string,mixed> */
-    public function toArray(array $loginNames = []): array
+    /**
+     * @param array<string,string>|null $loginNames Anmeldename nach Konto-Kennung; null: das Konto nennen wir nicht (nur Verantwortliche und die
+     *     Verwaltung erfahren, wer gebucht hat), `account` ist dann null
+     * @return array<string,mixed>
+     */
+    public function toArray(?array $loginNames = []): array
     {
         return [
             'id' => $this->id,
@@ -32,7 +36,7 @@ final class StockEntry
             'resulting_quantity' => $this->resulting->toString(),
             'day' => $this->day,
             'reason' => $this->reason,
-            'account' => ['id' => $this->accountId, 'login_name' => $loginNames[$this->accountId] ?? ''],
+            'account' => $loginNames === null ? null : ['id' => $this->accountId, 'login_name' => $loginNames[$this->accountId] ?? ''],
             'recorded_at' => $this->recordedAt,
         ];
     }

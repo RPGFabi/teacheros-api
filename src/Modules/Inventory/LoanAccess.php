@@ -36,6 +36,16 @@ final class LoanAccess
     }
 
     /**
+     * Gibt es fuer das Konto etwas unter "Offene Buecher" (Source of Truth 17.17 Nr. 9)? Ja, wenn es eine Buecherverwaltung gibt und
+     * das Konto Ausleihen sehen darf (Verantwortliche oder Klassenleitung). Das ist unabhaengig davon, ob es den Bereich selbst sieht:
+     * eine Klassenleitung erreicht die offenen Buecher ihrer Klasse auch dann, wenn die Buecherverwaltung fuer sie unsichtbar ist.
+     */
+    public function hasOpenBooks(string $accountId): bool
+    {
+        return $this->bookAreas->id() !== null && !$this->scope($accountId)->isEmpty();
+    }
+
+    /**
      * Die Klasse heute je Schueler/in (ohne Eintrag: in keiner Klasse).
      *
      * @param list<string> $studentIds

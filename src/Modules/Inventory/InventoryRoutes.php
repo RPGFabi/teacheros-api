@@ -30,7 +30,7 @@ final class InventoryRoutes
     public static function sections(InventoryServices $services): array
     {
         return [
-            new AreasController($services->areas),
+            new AreasController($services->areas, $services->loanAccess),
             new StorageLocationsController($services->locations),
             new ItemsController($services->items),
             new StocksController($services->stocks),

@@ -36,13 +36,36 @@ final class InventoryWithdrawalsTest extends InventoryTestCase
 
         $this->assertSame(200, $r['status'], $r['body']);
         $this->assertSame('7.5', $r['json']['stock']['quantity']);
-        $entries = $this->get("/stocks/{$this->stock['id']}/entries", self::TEACHER)['json']['entries'];
+        $entries = $this->get("/stocks/{$this->stock['id']}/entries", self::RESP)['json']['entries'];
         $this->assertSame('withdrawal', $entries[0]['kind']);
         $this->assertSame('-2.5', $entries[0]['quantity']);
         $this->assertSame('7.5', $entries[0]['resulting_quantity']);
         $this->assertSame('2020-03-02', $entries[0]['day']);
         $this->assertSame('Versuch 8b', $entries[0]['reason']);
         $this->assertSame(['id' => self::TEACHER, 'login_name' => 'lehrkraft'], $entries[0]['account']);
+    }
+
+    public function testWerBuchteSehenImJournalNurDieVerantwortlichenUndDieVerwaltung(): void
+    {
+        $this->withdraw(['quantity' => 1, 'reason' => 'Versuch']);
+        $path = "/stocks/{$this->stock['id']}/entries";
+
+        // RESP verantwortet den Bereich, MANAGER hat nur inventory.manage, ADMIN hat es über das Wildcard-Recht.
+        foreach ([self::RESP, self::MANAGER, self::ADMIN] as $sub) {
+            $entries = $this->get($path, $sub)['json']['entries'];
+            $this->assertSame(['id' => self::TEACHER, 'login_name' => 'lehrkraft'], $entries[0]['account'], $sub);
+            $this->assertSame(['id' => self::RESP, 'login_name' => 'verantwortlich'], $entries[1]['account'], $sub);
+        }
+
+        // Alle anderen sehen die Buchungen, aber nicht, wer gebucht hat (auch nicht die eigene Buchung).
+        foreach ([self::TEACHER] as $sub) {
+            $r = $this->get($path, $sub);
+            $this->assertSame(200, $r['status'], $sub);
+            $this->assertSame(['withdrawal', 'receipt'], array_column($r['json']['entries'], 'kind'), $sub);
+            $this->assertSame([null, null], array_column($r['json']['entries'], 'account'), $sub);
+            $this->assertStringNotContainsString('verantwortlich', $r['body'], $sub);
+            $this->assertStringNotContainsString(self::RESP, $r['body'], $sub);
+        }
     }
 
     public function testOhneDatumGiltHeuteNachDerUhrDerSchule(): void

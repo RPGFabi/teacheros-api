@@ -168,6 +168,32 @@ final class InventoryLoanVisibilityTest extends LoansTestCase
         $this->assertSame(0, $general['json']['total'], 'in der allgemeinen Schadensliste fehlen Schaeden an Ausleihen');
     }
 
+    public function testDieKlassenleitungOhneSichtAufDieBuecherverwaltungErreichtTrotzdemDieOffenenBuecher(): void
+    {
+        $this->issue($this->anna, 0);
+        $this->assertSame(200, $this->post("/areas/{$this->booksArea}/update", ['visibility' => 'managers', 'withdrawal' => 'managers'], self::MANAGER)['status']);
+
+        $leader = $this->lget('/areas', self::LEADER_A);
+        $this->assertSame(200, $leader['status'], $leader['body']);
+        $this->assertSame([], $leader['json']['areas'], 'der Bereich bleibt für sie unsichtbar');
+        $this->assertTrue($leader['json']['has_open_books'], 'die offenen Bücher ihrer Klasse erreicht sie trotzdem (17.17 Nr. 9)');
+        $this->assertTrue($this->lget('/areas', self::RESP)['json']['has_open_books'], 'die Verantwortlichen sowieso');
+    }
+
+    public function testKontenOhneVerantwortungOhneKlasseOderOhneBuecherverwaltungBekommenKeinenAbschnitt(): void
+    {
+        foreach ([self::TEACHER, self::MANAGER, self::ADMIN, self::OUTSIDER] as $sub) {
+            $r = $this->lget('/areas', $sub);
+            $this->assertSame(200, $r['status'], $sub);
+            $this->assertFalse($r['json']['has_open_books'], $sub);
+        }
+        // Ohne Bücherverwaltung gibt es nichts zu zeigen, auch nicht für die Verantwortlichen und die Klassenleitung.
+        $this->app->pdo()->exec("UPDATE `inventory_areas` SET `kind` = 'general', `books_slot` = NULL");
+        foreach ([self::RESP, self::LEADER_A] as $sub) {
+            $this->assertFalse($this->lget('/areas', $sub)['json']['has_open_books'], $sub);
+        }
+    }
+
     // --- Verwaltung und gewoehnliche Sicht ---
 
     public function testWerNurDenBereichSiehtErfaehrtNirgendwoWerEinBuchHat(): void

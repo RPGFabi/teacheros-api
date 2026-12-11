@@ -237,6 +237,85 @@ final class InventoryLoansTest extends LoansTestCase
         $this->assertSame(0, (int) $this->app->pdo()->query('SELECT COUNT(*) FROM `inventory_damages`')->fetchColumn());
     }
 
+    public function testEinBeiDerAusgabeGemeldeterSchadenGehoertNichtZurAusleiheUndNichtZurSchuelerin(): void
+    {
+        $r = $this->lpost('/books/loans', ['student_id' => $this->anna, 'number' => $this->number(0), 'damage' => 'Einband eingerissen, schon vor der Ausgabe']);
+
+        $this->assertSame(201, $r['status'], $r['body']);
+        $this->assertSame([], $r['json']['loan']['damages'], 'der Schaden gehört nicht zu dieser Ausleihe');
+        $row = $this->app->pdo()->query('SELECT `subject_kind`, `subject_id`, `loan_id`, `area_id` FROM `inventory_damages`')->fetch(\PDO::FETCH_ASSOC);
+        $this->assertSame(['item', $this->copies[0]['id'], null, $this->booksArea], [$row['subject_kind'], $row['subject_id'], $row['loan_id'], $row['area_id']]);
+        $this->assertSame($r['json']['damage_id'], $this->app->pdo()->query('SELECT `id` FROM `inventory_damages`')->fetchColumn());
+        // Der Schaden ist nicht der der Schüler/in: jede Lehrkraft, die den Bereich sieht, findet ihn ohne Hinweis auf sie.
+        $seen = $this->get("/items/{$this->copies[0]['id']}/damages", self::TEACHER);
+        $this->assertSame(['Einband eingerissen, schon vor der Ausgabe'], array_column($seen['json']['damages'], 'description'));
+        $this->assertNull($seen['json']['damages'][0]['loan_id']);
+        $this->assertNull($seen['json']['damages'][0]['student']);
+        $this->assertStringNotContainsString('Zander', $seen['body']);
+        $this->assertStringNotContainsString('Anna', $seen['body']);
+        // Nach der Rückgabe bleibt er ein gewöhnlicher Schaden und taucht nicht in der Ausleihe auf.
+        $back = $this->lpost('/books/loans/return', ['number' => $this->number(0)]);
+        $this->assertSame([], $back['json']['loan']['damages']);
+    }
+
+    public function testOhneSchadenstextBeiDerAusgabeEntstehtKeinSchadenUndEinFehlerhafterTextVerhindertDieAusgabe(): void
+    {
+        $plain = $this->lpost('/books/loans', ['student_id' => $this->anna, 'number' => $this->number(0)]);
+        $blank = $this->lpost('/books/loans', ['student_id' => $this->ben, 'number' => $this->number(1), 'damage' => '  ']);
+        $tooLong = $this->lpost('/books/loans', ['student_id' => $this->carl, 'number' => $this->number(2), 'damage' => str_repeat('x', 501)]);
+
+        $this->assertSame([201, null], [$plain['status'], $plain['json']['damage_id']]);
+        $this->assertSame([201, null], [$blank['status'], $blank['json']['damage_id']]);
+        $this->assertSame([400, 'invalid_request'], [$tooLong['status'], $tooLong['json']['code']]);
+        $this->assertSame(2, $this->openLoans(), 'bei einem Fehler wird nichts ausgegeben');
+        $this->assertSame(0, (int) $this->app->pdo()->query('SELECT COUNT(*) FROM `inventory_damages`')->fetchColumn());
+    }
+
+    public function testScheitertDieAusgabeBleibtAuchDerSchadenAusDerAnfrageAus(): void
+    {
+        $this->issue($this->anna, 0);
+
+        $r = $this->lpost('/books/loans', ['student_id' => $this->ben, 'number' => $this->number(0), 'damage' => 'Fleck']);
+
+        $this->assertSame([409, 'copy_on_loan'], [$r['status'], $r['json']['code']]);
+        $this->assertSame(0, (int) $this->app->pdo()->query('SELECT COUNT(*) FROM `inventory_damages`')->fetchColumn());
+    }
+
+    public function testEinSchadenAnEinemAusgeliehenenExemplarHaengtNurBeiSichtAufDieAusleihenAnDieseAusleihe(): void
+    {
+        $loan = $this->issue($this->anna, 0);
+        $id = $this->copies[0]['id'];
+
+        // Die Verantwortlichen sehen die Ausleihen des Bereichs: der Schaden hängt an der offenen Ausleihe.
+        $mine = $this->post('/damages', ['item_id' => $id, 'description' => 'Seite 4 lose'], self::RESP);
+        $this->assertSame(201, $mine['status'], $mine['body']);
+        $this->assertSame([$loan['id'], $this->anna], [$mine['json']['damage']['loan_id'], $mine['json']['damage']['student']['id']]);
+        $this->assertSame(['Seite 4 lose'], array_column($this->lget("/books/students/{$this->anna}/loans")['json']['loans'][0]['damages'], 'description'));
+
+        // Alle anderen speichern ihn ohne Ausleihe und erfahren nichts von ihr.
+        foreach ([self::TEACHER, self::LEADER_A, self::MANAGER] as $sub) {
+            $r = $this->post('/damages', ['item_id' => $id, 'description' => "Fleck von {$sub}"], $sub);
+            $this->assertSame(201, $r['status'], $sub . $r['body']);
+            $this->assertNull($r['json']['damage']['loan_id'], $sub);
+            $this->assertNull($r['json']['damage']['student'], $sub);
+            $this->assertStringNotContainsString('Zander', $r['body'], $sub);
+            $this->assertStringNotContainsString($loan['id'], $r['body'], $sub);
+        }
+        $this->assertSame(['Seite 4 lose'], array_column($this->lget("/books/students/{$this->anna}/loans")['json']['loans'][0]['damages'], 'description'), 'fremde Meldungen gehören nicht zur Ausleihe');
+    }
+
+    public function testEinSchadenAnEinemNichtAusgeliehenenExemplarHaengtAnKeinerAusleihe(): void
+    {
+        $this->issue($this->anna, 0);
+        $this->lpost('/books/loans/return', ['number' => $this->number(0)]);
+
+        $r = $this->post('/damages', ['item_id' => $this->copies[0]['id'], 'description' => 'Rücken gebrochen'], self::RESP);
+
+        $this->assertSame(201, $r['status'], $r['body']);
+        $this->assertNull($r['json']['damage']['loan_id'], 'die Ausleihe ist beendet');
+        $this->assertNull($r['json']['damage']['student']);
+    }
+
     // --- Verlust ---
 
     public function testVerlustBeendetDieAusleiheUndTraegtDasExemplarMitGrundVerlorenAus(): void

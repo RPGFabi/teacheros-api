@@ -18,7 +18,8 @@ use TeacherOS\Shared\Security\StandardRoles;
  * - Verantwortliche des Bereichs sehen, entnehmen und pflegen immer.
  * - `teachers`: Konten mit der Standardrolle Lehrkraft (ADR 0007), zum Zeitpunkt der Anfrage ausgewertet; `selected`: die
  *   ausgewaehlten Konten des Bereichs; `managers`: sonst niemand.
- * - Entnehmen darf, wer die Entnahme-Einstellung erfuellt und den Bereich auch sieht.
+ * - Entnehmen darf, wer die Entnahme-Einstellung erfuellt; wer das darf, sieht den Bereich auch (Sichtbarkeit `teachers` mit Entnahmerecht
+ *   `selected`: die ausgewaehlten Konten sehen ihn auch ohne Lehrkraftrolle).
  * - Ein Konto, dessen wirksame Rechte `inventory.manage` enthalten (auch ueber das Wildcard-Recht), sieht ALLE Bereiche samt Inhalt
  *   (`view`), entnimmt aber nur nach der Entnahme-Einstellung oder als Verantwortliche/r und pflegt den Inhalt nur dort, wo es
  *   selbst verantwortlich ist (Feinschnitt zu #85). Schreiben in einen nur verwalteten Bereich ist deshalb 403, nicht 404.
@@ -27,6 +28,8 @@ use TeacherOS\Shared\Security\StandardRoles;
  *   verantwortet. Die Aktion baut auf der Verantwortung (`$manager`) auf, nicht auf `$view`: weder `inventory.manage` noch die
  *   Sicht auf die Buecherverwaltung noch das Entnahmerecht geben sie. Die Klassenleitung sieht Ausleihen der eigenen Klasse, das ist
  *   keine Frage des Bereichs und steht in {@see LoanAccess}.
+ * - `bookers`: wer im Buchungsjournal eines Bestands als buchendes Konto steht, erfahren nur die Verantwortlichen des Bereichs und Konten
+ *   mit `inventory.manage` (auch ueber das Wildcard-Recht); alle anderen mit Sicht auf den Bestand sehen die Buchungen ohne Konto.
  *
  * Zuordnungen haben hier keinen Tag (anders als im Unterrichtszugang), `$day` ist deshalb ohne Wirkung.
  */
@@ -36,6 +39,7 @@ final class InventoryAccessPolicy implements AccessPolicy
     public const WITHDRAW = 'withdraw';
     public const MANAGE_CONTENT = 'manage_content';
     public const LOANS = 'loans';
+    public const BOOKERS = 'bookers';
     public const AREA_RESOURCE = 'inventory_area';
 
     /** @var \Closure(string):bool|null Hat das Konto `inventory.manage` (wirksam, auch ueber Wildcard)? */
@@ -88,7 +92,7 @@ final class InventoryAccessPolicy implements AccessPolicy
         );
     }
 
-    /** @return array<string,array{view:bool,withdraw:bool,manage_content:bool,loans:bool}> */
+    /** @return array<string,array{view:bool,withdraw:bool,manage_content:bool,loans:bool,bookers:bool}> */
     private function allActionsByArea(string $accountId): array
     {
         $managed = array_flip($this->areas->areaIdsOfAccount('managers', $accountId));
@@ -103,7 +107,9 @@ final class InventoryAccessPolicy implements AccessPolicy
                 Area::SELECTED => isset($selected[$area->id]),
                 default => false,
             };
-            $member = $manager || $matches($area->visibility);
+            // Wer entnehmen darf, sieht den Bereich auch (17.17 Nr. 3): Sichtbarkeit `teachers` mit Entnahmerecht `selected` zeigt ihn
+            // auch einem ausgewaehlten Konto ohne Lehrkraftrolle.
+            $member = $manager || $matches($area->visibility) || $matches($area->withdrawal);
             $view = $member || $administers;
             $actions[$area->id] = [
                 self::VIEW => $view,
@@ -111,6 +117,7 @@ final class InventoryAccessPolicy implements AccessPolicy
                 self::WITHDRAW => $manager || ($member && $matches($area->withdrawal)),
                 self::MANAGE_CONTENT => $manager,
                 self::LOANS => $manager,
+                self::BOOKERS => $manager || $administers,
             ];
         }
         return $actions;

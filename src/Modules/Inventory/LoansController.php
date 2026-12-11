@@ -80,7 +80,7 @@ final class LoansController implements InventoryRouteSection
 
     public function issue(Request $request, Response $response): void
     {
-        $response->json($this->loans->issue(self::account(), $request->getBody('student_id'), $request->getBody('number')), 201);
+        $response->json($this->loans->issue(self::account(), $request->getBody('student_id'), $request->getBody('number'), $request->getBody('damage')), 201);
     }
 
     public function takeBack(Request $request, Response $response): void

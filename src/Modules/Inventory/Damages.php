@@ -18,7 +18,7 @@ use TeacherOS\Shared\Security\AccountRepository;
  * ({@see InventoryAccessPolicy::MANAGE_CONTENT}). Jeder Schaden ist ein eigener Eintrag und bleibt nach der Reparatur
  * dokumentiert. Wer den Bereich nicht sehen darf, bekommt 404 wie bei einer unbekannten Kennung, auch in Liste, Suche und Anzahl.
  *
- * Schaeden, die bei einer Rueckgabe gemeldet wurden und an der Ausleihe haengen (`loan_id`, Ticket #89), nennen in ihrem Text
+ * Schaeden, die bei einer Rueckgabe oder von Verantwortlichen an einem ausgeliehenen Exemplar gemeldet wurden und an der Ausleihe haengen (`loan_id`, Ticket #89), nennen in ihrem Text
  * womoeglich die Schueler/in. Sie stehen deshalb nur in den Listen von Konten, die die Ausleihen des Bereichs sehen duerfen
  * ({@see InventoryAccessPolicy::LOANS}, die Verantwortlichen), und nur dort mit `loan_id` und `student`; fuer alle anderen fehlen sie
  * in Liste, Zaehlung und Suche, und ihre Kennung ist unbekannt (404). Die Klassenleitung sieht sie ueber die Ausleihe ({@see Loans}).
@@ -74,7 +74,9 @@ final class Damages
     }
 
     /**
-     * Meldet einen Schaden an einem Einzelstueck.
+     * Meldet einen Schaden an einem Einzelstueck. Ist das Einzelstueck ein ausgeliehenes Exemplar und darf das Konto die Ausleihen des
+     * Bereichs sehen ({@see InventoryAccessPolicy::LOANS}), haengt der Schaden an der offenen Ausleihe (Source of Truth 17.17 Nr. 9);
+     * sonst wird er ohne Ausleihe gespeichert und die Antwort verraet nichts von ihr. Gesperrt wird das Einzelstueck, dann die Ausleihe.
      *
      * @return array<string,mixed>
      * @throws CodedException `item_not_found` (404), `invalid_request` (400), `item_discarded` (409)
@@ -87,12 +89,15 @@ final class Damages
             throw self::itemNotFound();
         }
         $input = DamageInput::fromInput($description, $day, $this->clock->today());
-        $id = Transactions::run(function () use ($accountId, $itemId, $input): string {
+        // Der Bereich eines Einzelstuecks aendert sich nie, die Pruefung darf deshalb vor der Transaktion laufen.
+        $mayAttach = $this->access->can($accountId, InventoryAccessPolicy::LOANS, $found->areaId);
+        $id = Transactions::run(function () use ($accountId, $itemId, $input, $mayAttach): string {
             $item = $this->items->find($itemId, LockMode::Update) ?? throw self::itemNotFound();
             if ($item->isDiscarded()) {
                 throw new CodedException('item_discarded', 409, 'Das Einzelstück ist ausgetragen. Schäden lassen sich nur an vorhandenen Einzelstücken melden.');
             }
-            return $this->journal->record($accountId, $item->areaId, Damage::SUBJECT_ITEM, $item->id, $input->description, $input->day);
+            $loanId = $mayAttach ? $this->loans->findOpenOfItem($item->id, LockMode::Update)?->id : null;
+            return $this->journal->record($accountId, $item->areaId, Damage::SUBJECT_ITEM, $item->id, $input->description, $input->day, $loanId);
         });
         return $this->present([$this->repository->find($id) ?? throw self::notFound()])[0];
     }
