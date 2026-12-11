@@ -36,6 +36,8 @@ final class PermissionCatalog
     public const STUDENTS_VIEW = 'students.view';
     public const STUDENTS_MANAGE = 'students.manage';
     public const TEACHING_VIEW = 'teaching.view';
+    public const INVENTORY_VIEW = 'inventory.view';
+    public const INVENTORY_MANAGE = 'inventory.manage';
 
     /**
      * Die drei Verwaltungsrechte (ADR 0002 B4). Wer eines hat, darf Rollen, Rechte-Katalog und
@@ -60,6 +62,7 @@ final class PermissionCatalog
     private const GROUP_ROLES = 'Rollen und Rechte';
     private const GROUP_MASTER_DATA = 'Stammdaten';
     private const GROUP_TEACHING = 'Unterricht';
+    private const GROUP_INVENTORY = 'Inventar';
 
     /**
      * Katalogreihenfolge = Anzeigereihenfolge.
@@ -91,6 +94,8 @@ final class PermissionCatalog
             ['key' => self::STUDENTS_VIEW, 'name' => 'Schüler/innen ansehen', 'group' => self::GROUP_MASTER_DATA],
             ['key' => self::STUDENTS_MANAGE, 'name' => 'Schüler/innen verwalten', 'group' => self::GROUP_MASTER_DATA],
             ['key' => self::TEACHING_VIEW, 'name' => 'Eigenen Unterricht einsehen', 'group' => self::GROUP_TEACHING],
+            ['key' => self::INVENTORY_VIEW, 'name' => 'Inventar ansehen', 'group' => self::GROUP_INVENTORY],
+            ['key' => self::INVENTORY_MANAGE, 'name' => 'Inventarbereiche verwalten', 'group' => self::GROUP_INVENTORY],
         ];
     }
 
