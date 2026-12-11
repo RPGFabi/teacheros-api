@@ -17,19 +17,12 @@ use TeacherOS\Shared\Exceptions\CodedException;
  */
 final class PermissionOverrideRules
 {
-    /** Einzelrecht gewaehren (Modus `added`; ersetzt ein entzogenes). */
-    public const GRANT = 'grant';
-    /** Einzelrecht entziehen (Modus `removed`), trotz Rolle. */
-    public const WITHDRAW = 'withdraw';
-    /** Einzelrecht zuruecksetzen: es gilt wieder, was die Rollen ergeben. */
-    public const CLEAR = 'clear';
-
     private readonly ActorPermissions $actor;
     private readonly UserPermissionService $service;
 
     /**
      * @param string|null $actorId Konto des Akteurs; null = Betreiber (CLI), von P2 ausgenommen wie ein Wildcard-Konto
-     * @param array<string,array<string,mixed>> $rolesById Zeilen von {@see RoleOverview::list()} nach Rollen-ID
+     * @param array<string,Role> $rolesById {@see RoleOverview::byId()}
      */
     public function __construct(?string $actorId, private readonly array $rolesById)
     {
@@ -42,10 +35,8 @@ final class PermissionOverrideRules
      * dass der Akteur das Recht selbst effektiv besitzt (das Zuruecksetzen eines entzogenen Einzelrechts gibt das
      * Recht ueber die Rolle zurueck und zaehlt als Gewaehren); sich selbst darf er ohne Wildcard nichts setzen.
      * P6 und "Schuladmin ohne Einzelrechte" sperren nur Gewaehren und Entziehen: Zuruecksetzen raeumt auf.
-     *
-     * @param self::GRANT|self::WITHDRAW|self::CLEAR $action
      */
-    public function refusal(string $targetId, string $permission, string $action): ?CodedException
+    public function refusal(string $targetId, string $permission, PermissionOverrideAction $action): ?CodedException
     {
         if (!in_array($permission, PermissionCatalog::all(), true)) {
             return new CodedException('unknown_permission', 400, 'Dieses Recht gibt es nicht.');
@@ -58,7 +49,7 @@ final class PermissionOverrideRules
                 return new CodedException('permission_not_held', 403, 'Sie besitzen dieses Recht nicht und dürfen es deshalb weder gewähren noch entziehen oder zurücksetzen.');
             }
         }
-        return $action === self::CLEAR ? null : $this->exclusivityRefusal($targetId);
+        return $action === PermissionOverrideAction::Clear ? null : $this->exclusivityRefusal($targetId);
     }
 
     private function exclusivityRefusal(string $targetId): ?CodedException
@@ -68,10 +59,10 @@ final class PermissionOverrideRules
             if ($role === null) {
                 continue;
             }
-            if ($role['key'] === StandardRoles::SCHUELER) {
+            if ($role->isStudent()) {
                 return new CodedException('student_role_exclusive', 409, 'Ein Konto mit der Rolle Schüler/in hat keine Einzelrechte.');
             }
-            if ($role['protection'] === RoleProtection::Wildcard->value) {
+            if ($role->isWildcard()) {
                 return new CodedException('admin_overrides_forbidden', 409, 'Konten mit der Rolle Schuladmin haben keine Einzelrechte.');
             }
         }

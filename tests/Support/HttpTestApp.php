@@ -121,6 +121,13 @@ final class HttpTestApp
         }
         // Tabelle der Test-Verknuepfung von Klassen (tests/Support/module-probe-routes.php); kein Teil des Schemas.
         $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_class_links` (`class_id` char(36) NOT NULL PRIMARY KEY)');
+        // Ebenso fuer die Test-Verknuepfung von Faechern (Ticket #63).
+        $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_subject_links` (`subject_id` char(36) NOT NULL PRIMARY KEY)');
+        // Ebenso fuer die Test-Verknuepfung von Fachgruppen und den Test-Einwand gegen das Entfernen einer Klasse aus einer Fachgruppe (Ticket #65).
+        $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_teaching_group_links` (`teaching_group_id` char(36) NOT NULL PRIMARY KEY)');
+        $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_teaching_group_class_blocks` (`teaching_group_id` char(36) NOT NULL, `class_id` char(36) NOT NULL, PRIMARY KEY (`teaching_group_id`, `class_id`))');
+        // Ebenso fuer die Test-Verknuepfung von Schueler/innen (Ticket #72), wie sie spaeter die Mitgliedschaften melden.
+        $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_student_links` (`student_id` char(36) NOT NULL PRIMARY KEY)');
         // Ebenso fuer die Test-Pruefung der Schuljahre: welche Aktion (update/delete) an welchem Schuljahr gesperrt ist.
         $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_school_year_blocks` (`school_year_id` char(36) NOT NULL, `action` varchar(10) NOT NULL, PRIMARY KEY (`school_year_id`, `action`))');
     }
@@ -173,9 +180,24 @@ final class HttpTestApp
         $this->pdo()->exec('DELETE FROM `audit_log`');
     }
 
+    /** Entfernt alle gespeicherten Schuleinstellungen (Testaufbau): danach gelten die Standardwerte. */
+    public function resetSchoolSettings(): void
+    {
+        $this->pdo()->exec('DELETE FROM `school_settings`');
+    }
+
+    /** @return list<array<string,mixed>> Audit-Eintraege `school_setting.updated` in Reihenfolge */
+    public function schoolSettingAudit(): array
+    {
+        return $this->pdo()->query("SELECT * FROM `audit_log` WHERE `action` = 'school_setting.updated' ORDER BY `id`")->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
     /** Entfernt alle Klassen (Testaufbau). */
     public function resetClasses(): void
     {
+        $this->resetTeachingGroups();
+        $this->pdo()->exec('DELETE FROM `class_memberships`');
+        $this->pdo()->exec('DELETE FROM `class_leaders`');
         $this->pdo()->exec('DELETE FROM `test_class_links`');
         $this->pdo()->exec('DELETE FROM `classes`');
     }
@@ -190,6 +212,122 @@ final class HttpTestApp
     public function classes(): array
     {
         return $this->pdo()->query('SELECT * FROM `classes` ORDER BY `created_at`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Entfernt alle Schueler/innen (Testaufbau). */
+    public function resetStudents(): void
+    {
+        $this->pdo()->exec('DELETE FROM `teaching_group_memberships`');
+        $this->pdo()->exec('DELETE FROM `class_memberships`');
+        $this->pdo()->exec('DELETE FROM `test_student_links`');
+        $this->pdo()->exec('DELETE FROM `student_leaves`');
+        $this->pdo()->exec('DELETE FROM `student_imports`');
+        $this->pdo()->exec('DELETE FROM `students`');
+        $this->pdo()->exec('DELETE FROM `persons`');
+    }
+
+    /** Verknuepft eine Schueler/in mit der Test-Verknuepfung (stellvertretend fuer die Mitgliedschaften der Folge-Tickets). */
+    public function linkStudent(string $studentId): void
+    {
+        $this->pdo()->prepare('INSERT INTO `test_student_links` (`student_id`) VALUES (?)')->execute([$studentId]);
+    }
+
+    /** @return list<array<string,mixed>> alle Klassenmitgliedschaften nach Beginn */
+    public function classMemberships(): array
+    {
+        return $this->pdo()->query('SELECT * FROM `class_memberships` ORDER BY `valid_from`, `created_at`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** @return list<array<string,mixed>> alle Austritte nach Stichtag */
+    public function studentLeaves(): array
+    {
+        return $this->pdo()->query('SELECT `id`, `student_id`, `last_day`, `returns_on` FROM `student_leaves` ORDER BY `last_day`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Traegt einen Austritt direkt ein (Testaufbau, z. B. einen schon wirksamen). */
+    public function insertStudentLeave(string $id, string $studentId, string $lastDay, ?string $returnsOn = null): void
+    {
+        $this->pdo()->prepare('INSERT INTO `student_leaves` (`id`, `student_id`, `last_day`, `returns_on`) VALUES (?, ?, ?, ?)')->execute([$id, $studentId, $lastDay, $returnsOn]);
+    }
+
+    /** Traegt eine Klassenmitgliedschaft direkt ein (Testaufbau, z. B. eine schon begonnene). */
+    public function insertClassMembership(string $id, string $classId, string $studentId, string $from, ?string $until = null): void
+    {
+        $this->pdo()->prepare('INSERT INTO `class_memberships` (`id`, `class_id`, `student_id`, `valid_from`, `valid_until`) VALUES (?, ?, ?, ?, ?)')->execute([$id, $classId, $studentId, $from, $until]);
+    }
+
+    /** @return list<array<string,mixed>> alle Fachgruppenmitgliedschaften nach Beginn */
+    public function teachingGroupMemberships(): array
+    {
+        return $this->pdo()->query('SELECT * FROM `teaching_group_memberships` ORDER BY `valid_from`, `created_at`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** @return list<array<string,mixed>> nach Anlegezeitpunkt */
+    public function persons(): array
+    {
+        return $this->pdo()->query('SELECT * FROM `persons` ORDER BY `created_at`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function studentships(): array
+    {
+        return $this->pdo()->query('SELECT * FROM `students` ORDER BY `created_at`, `person_id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Entfernt alle Faecher (Testaufbau). */
+    public function resetSubjects(): void
+    {
+        $this->resetTeachingGroups();
+        $this->pdo()->exec('DELETE FROM `test_subject_links`');
+        $this->pdo()->exec('DELETE FROM `subjects`');
+    }
+
+    /** Verknuepft ein Fach mit der Test-Verknuepfung (stellvertretend fuer ein spaeteres Modul wie die Fachgruppen). */
+    public function linkSubject(string $subjectId): void
+    {
+        $this->pdo()->prepare('INSERT INTO `test_subject_links` (`subject_id`) VALUES (?)')->execute([$subjectId]);
+    }
+
+    /** Entfernt alle Fachgruppen samt ihrer Klassen (Testaufbau). */
+    public function resetTeachingGroups(): void
+    {
+        $this->pdo()->exec('DELETE FROM `teaching_group_memberships`');
+        $this->pdo()->exec('DELETE FROM `teacher_assignments`');
+
+        $this->pdo()->exec('DELETE FROM `test_teaching_group_links`');
+        $this->pdo()->exec('DELETE FROM `test_teaching_group_class_blocks`');
+        $this->pdo()->exec('DELETE FROM `teaching_group_classes`');
+        $this->pdo()->exec('DELETE FROM `teaching_groups`');
+    }
+
+    /** Verknuepft eine Fachgruppe mit der Test-Verknuepfung (stellvertretend fuer ein spaeteres Modul wie #67). */
+    public function linkTeachingGroup(string $teachingGroupId): void
+    {
+        $this->pdo()->prepare('INSERT INTO `test_teaching_group_links` (`teaching_group_id`) VALUES (?)')->execute([$teachingGroupId]);
+    }
+
+    /** Laesst die Test-Pruefung das Entfernen dieser Klasse aus dieser Fachgruppe ablehnen (stellvertretend fuer #19). */
+    public function blockClassRemoval(string $teachingGroupId, string $classId): void
+    {
+        $this->pdo()->prepare('INSERT INTO `test_teaching_group_class_blocks` (`teaching_group_id`, `class_id`) VALUES (?, ?)')->execute([$teachingGroupId, $classId]);
+    }
+
+    /** @return list<array<string,mixed>> nach Anlegezeitpunkt */
+    public function teachingGroups(): array
+    {
+        return $this->pdo()->query('SELECT * FROM `teaching_groups` ORDER BY `created_at`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** @return list<array<string,mixed>> */
+    public function teachingGroupClasses(): array
+    {
+        return $this->pdo()->query('SELECT * FROM `teaching_group_classes` ORDER BY `teaching_group_id`, `class_id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** @return list<array<string,mixed>> nach Anlegezeitpunkt */
+    public function subjects(): array
+    {
+        return $this->pdo()->query('SELECT * FROM `subjects` ORDER BY `created_at`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
     }
 
     /** Entfernt alle Schuljahre samt ihrer Klassen und Sperren (Testaufbau). */
@@ -259,6 +397,25 @@ final class HttpTestApp
             ->execute([$publicUserId, $status, $email, $loginName ?? $email ?? $publicUserId]);
     }
 
+    /**
+     * Die offenen Aufrufe eines Kontos als [Aufruf => Ablehnungscode] ("Abgleich offen", Ticket #47), in Eintragsreihenfolge.
+     *
+     * @return array<string,?string>
+     */
+    public function openCalls(string $publicUserId): array
+    {
+        $stmt = $this->pdo()->prepare('SELECT `operation`, `rejection_code` FROM `account_open_calls` WHERE `account_id` = ? ORDER BY `id`');
+        $stmt->execute([$publicUserId]);
+        return $stmt->fetchAll(\PDO::FETCH_KEY_PAIR);
+    }
+
+    /** Tragt einen offenen Aufruf direkt ein (Testaufbau, nicht der fachliche Weg). */
+    public function addOpenCall(string $publicUserId, string $operation, ?string $rejectionCode = null): void
+    {
+        $this->pdo()->prepare('INSERT INTO `account_open_calls` (`account_id`, `operation`, `rejection_code`) VALUES (?, ?, ?)')
+            ->execute([$publicUserId, $operation, $rejectionCode]);
+    }
+
     /** @return list<array<string,mixed>> */
     public function accounts(): array
     {
@@ -285,6 +442,16 @@ final class HttpTestApp
         $out = stream_get_contents($pipes[1]);
         $err = stream_get_contents($pipes[2]);
         return ['code' => proc_close($p), 'out' => $out, 'err' => $err];
+    }
+
+    /**
+     * Rueckt die Sitzungsgrenze eines Kontos in die Vergangenheit. So kann ein Test-Token entstehen, das nach der Grenze, aber
+     * vor "jetzt" ausgestellt wurde (wie ein Token einer neuen Anmeldung, bevor der erste Request die Grenze beim Nachholen
+     * auf "jetzt" setzt); ein Token aus der Zukunft der Datenbankuhr gibt es im Betrieb nicht.
+     */
+    public function ageSessionBoundary(string $publicUserId, int $seconds = 10): void
+    {
+        $this->pdo()->prepare('UPDATE `accounts` SET `sessions_valid_after` = `sessions_valid_after` - INTERVAL ? SECOND WHERE `public_user_id` = ?')->execute([$seconds, $publicUserId]);
     }
 
     public function setAccountStatus(string $publicUserId, string $status): void

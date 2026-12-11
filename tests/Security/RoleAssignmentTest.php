@@ -122,7 +122,7 @@ final class RoleAssignmentTest extends TestCase
 
         $this->assertSame(200, $r['status']);
         $this->assertSame(
-            ['id' => self::TARGET, 'email' => 'ziel@schule.test', 'login_name' => 'ziel', 'status' => 'active', 'inactive_since' => null, 'inactive_reason' => null, 'login_sync_pending' => false, 'login_sync_error' => null, 'mfa_required' => false],
+            ['id' => self::TARGET, 'email' => 'ziel@schule.test', 'login_name' => 'ziel', 'status' => 'active', 'inactive_since' => null, 'inactive_reason' => null, 'login_sync_pending' => false, 'login_sync_error' => null, 'open_calls' => [], 'mfa_required' => false],
             $r['json']['account'],
         );
         $this->assertCount(1, $r['json']['roles']);
@@ -149,7 +149,7 @@ final class RoleAssignmentTest extends TestCase
         $r = $this->access(self::ADMIN);
 
         $perms = $this->permissionsByKey($r);
-        $this->assertEqualsCanonicalizing(['accounts.view', 'accounts.invite', 'accounts.deactivate', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage'], array_keys($perms));
+        $this->assertEqualsCanonicalizing(['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view'], array_keys($perms));
         foreach ($perms as $p) {
             $this->assertTrue($p['effective']);
             $this->assertSame(['role'], array_column($p['sources'], 'kind'));
@@ -521,7 +521,8 @@ final class RoleAssignmentTest extends TestCase
         $this->asAdmin();
         $this->target();
         $a = $this->customRole('a', ['accounts.view']);
-        $token = TestTokens::access(self::TARGET);
+        // Die Rolle erfordert MFA (B3, Ticket #15): das Token traegt den zweiten Faktor, damit hier nur die Rechte zaehlen.
+        $token = TestTokens::access(self::TARGET, ['usedMFA' => true]);
         $list = fn () => $this->app->request('GET', '/api/accounts', ['HTTP_AUTHORIZATION' => 'Bearer ' . $token])['status'];
 
         $this->assertSame(403, $list());

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace TeacherOS\Shared\Security;
 
-use TeacherOS\Shared\Exceptions\CodedException;
-
 /**
  * Lesesicht der Rollenseite (Ticket #32, Review #11): die Zeilen von {@see RoleOverview::list()} ergaenzt um das,
  * was der Betrachter damit tun darf. Je Rolle `actions` (bearbeiten, loeschen, MFA aendern) und `permission_actions`
@@ -25,7 +23,7 @@ final class RoleManagementView
     public function list(?string $viewerId): array
     {
         $rules = new RoleManagementRules($viewerId);
-        return array_map(fn (array $role) => $this->withActions($role, $rules), $this->roles->list());
+        return array_map(fn (Role $role) => $this->withActions($role, $rules), $this->roles->list());
     }
 
     /**
@@ -46,36 +44,27 @@ final class RoleManagementView
     public function creation(?string $viewerId): array
     {
         $rules = new RoleManagementRules($viewerId);
-        return $this->outcome($rules->managementRefusal()) + [
+        return ActionOutcome::of($rules->managementRefusal()) + [
             'permission_actions' => array_map(
-                fn (array $entry) => ['permission' => $entry['key']] + $this->outcome($rules->addPermissionRefusal(null, $entry['key'])),
+                fn (array $entry) => ['permission' => $entry['key']] + ActionOutcome::of($rules->addPermissionRefusal(null, $entry['key'])),
                 PermissionCatalog::entries(),
             ),
         ];
     }
 
-    /**
-     * @param array<string,mixed> $role
-     * @return array<string,mixed>
-     */
-    private function withActions(array $role, RoleManagementRules $rules): array
+    /** @return array<string,mixed> */
+    private function withActions(Role $role, RoleManagementRules $rules): array
     {
         $actions = [];
-        foreach ([RoleManagementRules::EDIT, RoleManagementRules::DELETE, RoleManagementRules::SET_MFA] as $action) {
-            $actions[] = ['action' => $action] + $this->outcome($rules->refusal($role, $action));
+        foreach (RoleManagementAction::cases() as $action) {
+            $actions[] = ['action' => $action->value] + ActionOutcome::of($rules->refusal($role, $action));
         }
         $permissionActions = [];
         foreach (PermissionCatalog::entries() as $entry) {
-            if (!in_array($entry['key'], $role['permissions'], true)) {
-                $permissionActions[] = ['permission' => $entry['key']] + $this->outcome($rules->addPermissionRefusal($role, $entry['key']));
+            if (!$role->has($entry['key'])) {
+                $permissionActions[] = ['permission' => $entry['key']] + ActionOutcome::of($rules->addPermissionRefusal($role, $entry['key']));
             }
         }
-        return $role + ['actions' => $actions, 'permission_actions' => $permissionActions];
-    }
-
-    /** @return array{allowed:bool,code:?string,reason:?string} */
-    private function outcome(?CodedException $refusal): array
-    {
-        return ['allowed' => $refusal === null, 'code' => $refusal?->errorCode, 'reason' => $refusal?->getMessage()];
+        return $role->toArray() + ['actions' => $actions, 'permission_actions' => $permissionActions];
     }
 }

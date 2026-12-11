@@ -31,7 +31,32 @@ final class AuthenticationMiddleware
         return Actor::account(self::current()->account->publicUserId);
     }
 
+    /** Fachliche Routen: zusaetzlich zur Anmeldung gilt die MFA-Pflicht (ADR 0002 B3). */
     public static function handle(Request $request, Response $response): bool
+    {
+        if (!self::authenticate($request, $response)) {
+            return false;
+        }
+        $session = self::current();
+        if ($session->account->mfaRequired && !$session->token->usedMfa) {
+            // B3: Konto mit Pflichtrolle, aber ohne zweiten Faktor angemeldet. Das Web fuehrt dann durch die Einrichtung.
+            self::$current = null;
+            $response->json(['error' => 'MFA enrollment required', 'code' => 'mfa_enrollment_required'], 403);
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Nur fuer Routen, die ein Konto vor der MFA-Einrichtung braucht (B3: `GET /api/me`). Die Einrichtung selbst
+     * laeuft beim Anmeldedienst; die API muss dafuer nichts weiter freigeben.
+     */
+    public static function handleAllowingMfaEnrollment(Request $request, Response $response): bool
+    {
+        return self::authenticate($request, $response);
+    }
+
+    private static function authenticate(Request $request, Response $response): bool
     {
         self::$current = null;
         $jwt = $request->getBearerToken();
@@ -58,13 +83,25 @@ final class AuthenticationMiddleware
         }
         if (!$account->isActive()) {
             // `reason` (z. B. admin_locked) laesst das Web den Grund nennen (ADR 0002 B2, Nachtrag #12); null bei Konten ohne Grund.
-            $response->json(['error' => 'Account is not active', 'code' => 'account_inactive', 'reason' => $account->inactiveReason?->value], 401);
+            $response->json(['error' => 'Account is not active', 'code' => 'account_inactive', 'reason' => $account->lockState->inactiveReason?->value], 401);
             return false;
         }
         // B2: Tokens aus der Zeit vor der Sitzungsgrenze sind widerrufen, auch wenn sie noch nicht abgelaufen sind.
         if ($account->revokes($token->issuedAt)) {
             $response->json(['error' => 'Session revoked', 'code' => 'session_revoked'], 401);
             return false;
+        }
+        // Solange ein Widerruf (oder eine TOTP-Zuruecksetzung) beim Anmeldedienst offen ist, leben dessen Refresh-Tokens und
+        // koennten neue Tokens erzeugen: jedes Token des Kontos ist abgelehnt. Der erste Request mit einem Token nach der
+        // Sitzungsgrenze holt die offenen Aufrufe nach; gelingt das, rueckt die Grenze auf den Nachholzeitpunkt und auch dieses
+        // Token ist widerrufen: die Person meldet sich neu an (Nachtrag #16, Tickets #48, #49).
+        $openCalls = new OpenCalls();
+        if ($openCalls->blocksTokens($account)) {
+            $account = $openCalls->releaseTokens($account->publicUserId) ?? $account;
+            if (!$account->isActive() || $account->revokes($token->issuedAt) || $openCalls->blocksTokens($account)) {
+                $response->json(['error' => 'Session revoked', 'code' => 'session_revoked'], 401);
+                return false;
+            }
         }
 
         self::$current = new AuthenticatedSession($account, $token);

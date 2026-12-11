@@ -7,7 +7,7 @@ namespace TeacherOS\Shared\Security;
 use Hoelzle\Permissions\PermissionStore;
 
 /**
- * Lesesicht auf die Rollen der Schulinstanz: Paket (Rolle, Rechte, Anzahl Konten) plus
+ * Lesesicht auf die Rollen der Schulinstanz ({@see Role}): Paket (Rolle, Rechte, Anzahl Konten) plus
  * Merkmale der Anwendung (Schutzstufe, MFA). Wildcard-Rollen erscheinen als "alle Rechte";
  * `*` verlaesst die API nie.
  */
@@ -20,7 +20,7 @@ final class RoleOverview
     /**
      * Standardrollen in fester Reihenfolge, danach eigene Rollen nach Name.
      *
-     * @return list<array{id:string,key:string,name:string,description:?string,permissions:list<string>,all_permissions:bool,requires_mfa:bool,protection:string,account_count:int}>
+     * @return list<Role>
      */
     public function list(): array
     {
@@ -29,36 +29,34 @@ final class RoleOverview
         foreach (PermissionCatalog::service()->listRoles() as $role) {
             $own = $settings[$role['id']] ?? throw new \LogicException("Die Rolle {$role['id']} hat keine Merkmale in role_settings.");
             $all = in_array(PermissionStore::WILDCARD_PERMISSION, $role['permissions'], true);
-            $roles[] = [
-                'id' => $role['id'],
-                'key' => $role['role_key'],
-                'name' => $role['name'],
-                'description' => $role['description'],
-                'permissions' => $all ? PermissionCatalog::all() : array_values($role['permissions']),
-                'all_permissions' => $all,
-                'requires_mfa' => $own['requires_mfa'],
-                'protection' => $own['protection']->value,
-                'account_count' => $role['user_count'],
-            ];
+            $roles[] = new Role(
+                id: $role['id'],
+                key: $role['role_key'],
+                name: $role['name'],
+                description: $role['description'],
+                permissions: $all ? PermissionCatalog::all() : array_values($role['permissions']),
+                allPermissions: $all,
+                requiresMfa: $own['requires_mfa'],
+                protection: $own['protection'],
+                accountCount: $role['user_count'],
+            );
         }
-        usort($roles, static fn (array $a, array $b) => [StandardRoles::position($a['key']), $a['name']] <=> [StandardRoles::position($b['key']), $b['name']]);
+        usort($roles, static fn (Role $a, Role $b) => [StandardRoles::position($a->key), $a->name] <=> [StandardRoles::position($b->key), $b->name]);
         return $roles;
     }
 
-    /** @return array<string,array<string,mixed>> die Zeilen von {@see self::list()} nach Rollen-ID */
+    /** @return array<string,Role> die Rollen von {@see self::list()} nach Rollen-ID, in derselben Reihenfolge */
     public function byId(): array
     {
-        return array_column($this->list(), null, 'id');
+        $byId = [];
+        foreach ($this->list() as $role) {
+            $byId[$role->id] = $role;
+        }
+        return $byId;
     }
 
-    /** @return array<string,mixed>|null eine Zeile von {@see self::list()} */
-    public function find(string $roleId): ?array
+    public function find(string $roleId): ?Role
     {
-        foreach ($this->list() as $role) {
-            if ($role['id'] === $roleId) {
-                return $role;
-            }
-        }
-        return null;
+        return $this->byId()[$roleId] ?? null;
     }
 }
