@@ -70,16 +70,20 @@ final class Stocks
     }
 
     /**
-     * Das Buchungsjournal eines Bestands, die neueste Buchung zuerst.
+     * Das Buchungsjournal eines Bestands, die neueste Buchung zuerst. Das buchende Konto (`account`) nennen nur die Verantwortlichen des
+     * Bereichs und Konten mit `inventory.manage` ({@see InventoryAccessPolicy::BOOKERS}); fuer alle anderen ist es `null`.
      *
      * @return array{entries:list<array<string,mixed>>,page:int,per_page:int,total:int}
      * @throws CodedException `stock_not_found` (404)
      */
     public function entries(string $accountId, string $id, Page $page): array
     {
-        $this->visible($accountId, $id);
+        $stock = $this->visible($accountId, $id);
         $entries = $this->repository->entries($id, $page->perPage, $page->offset());
-        $names = $this->accounts->loginNames(array_values(array_unique(array_map(static fn (StockEntry $e): string => $e->accountId, $entries))));
+        // Wer gebucht hat, steht nur fuer die Verantwortlichen und die Verwaltung im Journal; alle anderen sehen die Buchungen ohne Konto.
+        $names = $this->access->can($accountId, InventoryAccessPolicy::BOOKERS, $stock->areaId)
+            ? $this->accounts->loginNames(array_values(array_unique(array_map(static fn (StockEntry $e): string => $e->accountId, $entries))))
+            : null;
         return [
             'entries' => array_map(static fn (StockEntry $e): array => $e->toArray($names), $entries),
             'page' => $page->page,
@@ -233,10 +237,7 @@ final class Stocks
      */
     private function present(array $stocks): array
     {
-        $areas = [];
-        foreach ($this->areas->all() as $area) {
-            $areas[$area->id] = $area->ref();
-        }
+        $areas = $this->areas->refs();
         $locations = $this->locationRepository->names(array_values(array_unique(array_filter(array_map(static fn (Stock $s): ?string => $s->locationId, $stocks)))));
         return array_map(static fn (Stock $s): array => [
             'id' => $s->id,

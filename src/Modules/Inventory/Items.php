@@ -35,6 +35,7 @@ final class Items implements NumberResolver
         private readonly AreaAccess $access = new AreaAccess(),
         private readonly NumberAllocator $numbers = new NumberAllocator(),
         private readonly ItemLinkGuards $linkGuards = new ItemLinkGuards(),
+        private readonly ItemDiscardGuards $discardGuards = new ItemDiscardGuards(),
         private readonly AuditLog $audit = new AuditLog(),
         private readonly Clock $clock = new SystemClock(),
     ) {
@@ -91,7 +92,7 @@ final class Items implements NumberResolver
      * Legt ein Einzelstueck an und vergibt seine Nummer.
      *
      * @return array<string,mixed>
-     * @throws CodedException `area_not_found` (404), `forbidden` (403), `invalid_request` (400), `storage_location_not_found` (404), `number_series_exhausted` (409)
+     * @throws CodedException `area_not_found` (404), `forbidden` (403), `invalid_request` (400), `books_area_items_are_copies` (409), `storage_location_not_found` (404), `number_series_exhausted` (409)
      */
     public function create(string $accountId, mixed $areaId, ItemInput $input): array
     {
@@ -99,7 +100,10 @@ final class Items implements NumberResolver
         $this->access->authorize($accountId, InventoryAccessPolicy::MANAGE_CONTENT, $areaId, self::areaNotFound());
         $id = Uuid::v4();
         Transactions::run(function () use ($accountId, $areaId, $id, $input): void {
-            $this->areas->find($areaId, LockMode::Share) ?? throw self::areaNotFound();
+            $area = $this->areas->find($areaId, LockMode::Share) ?? throw self::areaNotFound();
+            if ($area->kind === Area::KIND_BOOKS) {
+                throw new CodedException('books_area_items_are_copies', 409, 'In der Bücherverwaltung entstehen Einzelstücke als Exemplare eines Buchtitels. Bitte legen Sie den Buchtitel und seine Exemplare an.');
+            }
             if ($input->locationId !== null) {
                 $this->locations->lockForArea($input->locationId, $areaId);
             }
@@ -113,14 +117,20 @@ final class Items implements NumberResolver
 
     /**
      * @return array<string,mixed>
-     * @throws CodedException `item_not_found` (404), `forbidden` (403), `item_discarded` (409), `storage_location_not_found` (404)
+     * @throws CodedException `item_not_found` (404), `forbidden` (403), `item_discarded` (409), `copy_name_fixed` (409), `storage_location_not_found` (404)
      */
     public function update(string $accountId, string $id, ItemInput $input): array
     {
-        $this->managed($accountId, $id);
-        Transactions::run(function () use ($accountId, $id, $input): void {
+        $managed = $this->managed($accountId, $id);
+        // Die Art des Bereichs aendert sich nie: vor der Transaktion gelesen stoert sie die Sperrreihenfolge nicht.
+        $inBooks = $this->areas->find($managed->areaId)?->kind === Area::KIND_BOOKS;
+        Transactions::run(function () use ($accountId, $id, $input, $inBooks): void {
             $item = $this->repository->find($id, LockMode::Update) ?? throw self::notFound();
             self::assertPresent($item);
+            // Ein Exemplar heisst wie sein Buchtitel (Ticket #88).
+            if ($inBooks && $input->name !== $item->name) {
+                throw new CodedException('copy_name_fixed', 409, 'Der Name eines Exemplars ist der Titel des Buchtitels. Bitte ändern Sie ihn dort.');
+            }
             if ($input->locationId !== null) {
                 $this->locations->lockForArea($input->locationId, $item->areaId);
             }
@@ -134,7 +144,7 @@ final class Items implements NumberResolver
      * Traegt das Einzelstueck aus (GLOSSARY.md: Austragen), mit Datum (nicht in der Zukunft, Vorgabe heute) und Grund.
      *
      * @return array<string,mixed>
-     * @throws CodedException `item_not_found` (404), `forbidden` (403), `invalid_request` (400), `item_already_discarded` (409)
+     * @throws CodedException `item_not_found` (404), `forbidden` (403), `invalid_request` (400), `item_already_discarded` (409), `item_on_loan` (409, ein ausgeliehenes Exemplar, Ticket #89)
      */
     public function discard(string $accountId, string $id, mixed $day, mixed $reason): array
     {
@@ -146,9 +156,8 @@ final class Items implements NumberResolver
             if ($item->isDiscarded()) {
                 throw new CodedException('item_already_discarded', 409, 'Das Einzelstück ist bereits ausgetragen.');
             }
-            $this->repository->setDiscarded($id, $day, $reason);
-            $this->repository->addEvent($id, 'discarded', $day, $reason, $accountId);
-            $this->audit->record(Actor::account($accountId), AuditLog::INVENTORY_ITEM_DISCARDED, 'inventory_item', $id, ['area_id' => $item->areaId, 'number' => $item->number, 'day' => $day, 'reason' => $reason]);
+            $this->discardGuards->assertDiscardable($id);
+            (new ItemDiscard($this->repository, $this->audit))->apply($accountId, $item, $day, $reason);
         });
         return $this->get($accountId, $id);
     }
@@ -223,10 +232,7 @@ final class Items implements NumberResolver
      */
     private function present(array $items, bool $withHistory = false): array
     {
-        $areas = [];
-        foreach ($this->areas->all() as $area) {
-            $areas[$area->id] = $area->ref();
-        }
+        $areas = $this->areas->refs();
         $locations = $this->locationRepository->names(array_values(array_unique(array_filter(array_map(static fn (Item $i): ?string => $i->locationId, $items)))));
         return array_map(fn (Item $i): array => [
             'id' => $i->id,

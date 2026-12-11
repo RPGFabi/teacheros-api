@@ -22,23 +22,28 @@ final class InventoryRoutes
     }
 
     /**
-     * Die Abschnitte der Routen. Spaetere Stufen haengen ihren Abschnitt an der vorgesehenen Stelle ein, je eine eigene Zeile
-     * (zwischen den Platzhaltern, damit parallele Aenderungen sich nicht beruehren).
+     * Die Abschnitte der Routen, je Stufe gruppiert: Bereiche, Lagerorte, Einzelstuecke, Bestaende (#86); Entnahme und Schaeden (#87);
+     * Buchtitel, Exemplare und CSV ({@see BookRoutes}, #88); Ausleihen ({@see LoanRoutes}, #89).
      *
      * @return list<InventoryRouteSection>
      */
     public static function sections(InventoryServices $services): array
     {
         return [
-            new AreasController($services->areas),
+            new AreasController($services->areas, $services->loanAccess),
             new StorageLocationsController($services->locations),
             new ItemsController($services->items),
             new StocksController($services->stocks),
             new NumbersController($services->lookup),
-            // --- Stufe 2 (Ticket #87): Entnahme, Mindestbestand, Schaeden. Hier einhaengen.
+            // --- Stufe 2 (Ticket #87): Entnahme, Mindestbestand, Schaeden.
+            new WithdrawalsController($services->withdrawals),
+            new DamagesController($services->damages),
 
-            // --- Stufe 3 (Ticket #88): Buchtitel, Exemplare, Etiketten. Hier einhaengen.
+            // --- Stufe 3 (Ticket #88): Buchtitel, Exemplare, Etiketten.
+            ...BookRoutes::sections($services),
 
+            // --- Stufe 4 (Ticket #89): Ausgabe und Rueckgabe per Scan.
+            ...LoanRoutes::sections($services),
         ];
     }
 }

@@ -225,6 +225,21 @@ final class InventoryItemsTest extends InventoryTestCase
         $this->assertSame(['created', 'discarded', 'restored'], array_column($back['json']['item']['history'], 'kind'));
     }
 
+    public function testDasAuditProtokollNenntBeimAustragenKeinenFreienGrundDieHistorieSchon(): void
+    {
+        $item = $this->item($this->area('Chemie'));
+
+        $this->assertSame(200, $this->post("/items/{$item['id']}/discard", ['reason' => 'Wasserschaden, Frau Meier hat es fallen lassen'], self::RESP)['status']);
+
+        $entry = array_values(array_filter($this->app->auditLog(), static fn (array $a): bool => $a['action'] === 'inventory_item.discarded'))[0];
+        $context = json_decode((string) $entry['context'], true, 512, JSON_THROW_ON_ERROR);
+        $this->assertArrayNotHasKey('reason', $context);
+        $this->assertStringNotContainsString('Meier', (string) $entry['context']);
+        $this->assertSame($item['id'], $entry['object_id']);
+        $history = $this->get("/items/{$item['id']}", self::RESP)['json']['item']['history'];
+        $this->assertSame('Wasserschaden, Frau Meier hat es fallen lassen', $history[1]['reason'], 'die Historie des Einzelstücks behält den Grund');
+    }
+
     public function testAustragenAufEinenTagDerVergangenheitUndNichtDerZukunft(): void
     {
         $id = $this->area('Chemie');

@@ -26,6 +26,7 @@ final class StudentRoutes
         $router->post($path, [$controller, 'create'], $manage);
         $router->post($path . '/:id/update', [$controller, 'update'], $manage);
         $router->post($path . '/:id/delete', [$controller, 'delete'], $manage);
+        $router->get($path . '/:id/leave-warnings', [$controller, 'leaveWarnings'], $manage);
         $router->post($path . '/:id/leave', [$controller, 'leave'], $manage);
         $router->post($path . '/:id/withdraw-leave', [$controller, 'withdrawLeave'], $manage);
         $router->post($path . '/:id/return', [$controller, 'return'], $manage);

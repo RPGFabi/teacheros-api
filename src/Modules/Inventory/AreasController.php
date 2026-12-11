@@ -18,7 +18,7 @@ use TeacherOS\Shared\Security\RequirePermission;
  */
 final class AreasController implements InventoryRouteSection
 {
-    public function __construct(private readonly Areas $areas)
+    public function __construct(private readonly Areas $areas, private readonly LoanAccess $loanAccess = new LoanAccess())
     {
     }
 
@@ -37,7 +37,8 @@ final class AreasController implements InventoryRouteSection
 
     public function index(Request $request, Response $response): void
     {
-        $response->json(['areas' => $this->areas->list(self::account())]);
+        // `has_open_books`: der Abschnitt "Offene Buecher" gehoert auch der Klassenleitung, die den Bereich selbst nicht sieht (17.17 Nr. 9).
+        $response->json(['areas' => $this->areas->list(self::account()), 'has_open_books' => $this->loanAccess->hasOpenBooks(self::account())]);
     }
 
     /** Die waehlbaren Konten fuer Verantwortliche und ausgewaehlte Konten. */

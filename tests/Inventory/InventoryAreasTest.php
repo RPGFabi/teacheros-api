@@ -334,10 +334,18 @@ final class InventoryAreasTest extends InventoryTestCase
     public function testEineAusgewaehlteEntnahmeGiltNurFuerDieAusgewaehltenLehrkraefte(): void
     {
         $id = $this->area('Chemie', [self::RESP], ['visibility' => 'teachers', 'withdrawal' => 'selected']);
-        $this->post("/areas/{$id}/selected-accounts", ['account_ids' => [self::TEACHER, self::OUTSIDER]], self::MANAGER);
+        $this->post("/areas/{$id}/selected-accounts", ['account_ids' => [self::TEACHER]], self::MANAGER);
 
         $this->assertTrue($this->get('/areas', self::TEACHER)['json']['areas'][0]['access']['withdraw']);
-        $this->assertSame([], $this->get('/areas', self::OUTSIDER)['json']['areas'], 'wer den Bereich nicht sehen darf, entnimmt auch nicht');
+        $this->assertSame([], $this->get('/areas', self::OUTSIDER)['json']['areas'], 'wer weder sehen noch ausgewaehlt ist, entnimmt auch nicht');
+    }
+
+    public function testEinAusgewaehltesKontoOhneLehrkraftRolleSiehtDenBereichAuchWennDieSichtbarkeitNurLehrkraefteNennt(): void
+    {
+        $id = $this->area('Chemie', [self::RESP], ['visibility' => 'teachers', 'withdrawal' => 'selected']);
+        $this->post("/areas/{$id}/selected-accounts", ['account_ids' => [self::OUTSIDER]], self::MANAGER);
+
+        $this->assertSame(['view' => true, 'withdraw' => true, 'manage_content' => false], $this->get('/areas', self::OUTSIDER)['json']['areas'][0]['access'], 'wer entnehmen darf, muss den Bereich sehen');
     }
 
     public function testAdminMitWildcardPflegtInhalteNurWoErVerantwortlichIst(): void

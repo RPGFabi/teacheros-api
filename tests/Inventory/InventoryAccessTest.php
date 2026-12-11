@@ -178,6 +178,55 @@ final class InventoryAccessTest extends InventoryTestCase
         $this->assertSame(['view' => true, 'withdraw' => true, 'manage_content' => true], array_column($this->get('/areas', self::MANAGER)['json']['areas'], null, 'id')[$this->hidden]['access']);
     }
 
+    /**
+     * Wer entnehmen darf, sieht den Bereich auch (Source of Truth 17.17 Nr. 3): Sichtbarkeit `teachers` mit Entnahmerecht `selected` zeigt
+     * den Bereich auch einem ausgewählten Konto ohne Lehrkraftrolle. Erwartet sind Literale je (Sichtbarkeit, Entnahme) und Konto:
+     * [sieht, entnimmt]; OUTSIDER ist keine Lehrkraft, TEACHER ist eine.
+     */
+    public function testWerEntnehmenDarfSiehtDenBereichAuchInAllenKombinationen(): void
+    {
+        $table = [
+            // [Sichtbarkeit, Entnahme] => [ausgewählt: OUTSIDER => [OUTSIDER sieht, entnimmt, TEACHER sieht, entnimmt], ausgewählt: TEACHER => [...]]
+            'teachers/teachers' => [[false, false, true, true], [false, false, true, true]],
+            'teachers/selected' => [[true, true, true, false], [false, false, true, true]],
+            'teachers/managers' => [[false, false, true, false], [false, false, true, false]],
+            'selected/selected' => [[true, true, false, false], [false, false, true, true]],
+            'selected/managers' => [[true, false, false, false], [false, false, true, false]],
+            'managers/managers' => [[false, false, false, false], [false, false, false, false]],
+        ];
+        $areas = [];
+        foreach (array_keys($table) as $combo) {
+            [$visibility, $withdrawal] = explode('/', $combo);
+            foreach ([0 => self::OUTSIDER, 1 => self::TEACHER] as $variant => $selected) {
+                $id = $this->area("{$combo} {$variant}", [self::RESP], ['visibility' => $visibility, 'withdrawal' => $withdrawal]);
+                $this->assertSame(200, $this->post("/areas/{$id}/selected-accounts", ['account_ids' => [$selected]], self::MANAGER)['status']);
+                $areas[$combo][$variant] = $id;
+            }
+        }
+
+        foreach ([self::OUTSIDER => 0, self::TEACHER => 2] as $sub => $offset) {
+            $listed = array_column($this->get('/areas', $sub)['json']['areas'], 'access', 'id');
+            foreach ($table as $combo => $variants) {
+                foreach ($variants as $variant => $expected) {
+                    $access = $listed[$areas[$combo][$variant]] ?? ['view' => false, 'withdraw' => false];
+                    $this->assertSame([$expected[$offset], $expected[$offset + 1]], [$access['view'], $access['withdraw']], "{$combo}, ausgewählt " . ($variant === 0 ? 'OUTSIDER' : 'TEACHER') . ", Konto {$sub}");
+                }
+            }
+        }
+    }
+
+    public function testEinAusgewaehltesKontoOhneLehrkraftrolleEntnimmtAusEinemBereichNurFuerAusgewaehlte(): void
+    {
+        $area = $this->area('Werkraum', [self::RESP], ['visibility' => 'teachers', 'withdrawal' => 'selected']);
+        $this->post("/areas/{$area}/selected-accounts", ['account_ids' => [self::OUTSIDER]], self::MANAGER);
+        $stock = $this->stock($area, 'Leim', 'ml');
+        $this->post("/stocks/{$stock['id']}/receipt", ['quantity' => 10], self::RESP);
+
+        $this->assertSame(200, $this->get("/stocks/{$stock['id']}", self::OUTSIDER)['status']);
+        $this->assertSame(200, $this->post("/stocks/{$stock['id']}/withdrawal", ['quantity' => 1], self::OUTSIDER)['status']);
+        $this->assertSame(403, $this->post("/stocks/{$stock['id']}/withdrawal", ['quantity' => 1], self::TEACHER)['status'], 'sichtbar für alle Lehrkräfte, entnehmen nur die Ausgewählten');
+    }
+
     public function testEinEntzogenerZugangWirktSofort(): void
     {
         $area = $this->area('Bio', [self::RESP], ['visibility' => 'selected', 'withdrawal' => 'selected']);

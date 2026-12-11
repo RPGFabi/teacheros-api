@@ -15,6 +15,20 @@ final class AreaRepository
         return array_map(self::area(...), DB::getInstance()->query('SELECT `id`, `name`, `kind`, `visibility`, `withdrawal` FROM `inventory_areas`')->fetchAll(\PDO::FETCH_ASSOC));
     }
 
+    /**
+     * Die Verweise auf alle Bereiche nach Kennung (fuer die Antworten von Einzelstuecken, Bestaenden, Schaeden, Buchtiteln und Exemplaren).
+     *
+     * @return array<string,array{id:string,name:string,kind:string}>
+     */
+    public function refs(): array
+    {
+        $refs = [];
+        foreach ($this->all() as $area) {
+            $refs[$area->id] = $area->ref();
+        }
+        return $refs;
+    }
+
     public function find(string $id, LockMode $lock = LockMode::None): ?Area
     {
         $stmt = DB::getInstance()->prepare('SELECT `id`, `name`, `kind`, `visibility`, `withdrawal` FROM `inventory_areas` WHERE `id` = :id' . $lock->sql());
@@ -44,15 +58,16 @@ final class AreaRepository
         DB::getInstance()->prepare('DELETE FROM `inventory_areas` WHERE `id` = :id')->execute(['id' => $id]);
     }
 
-    /** Haengt am Bereich etwas (Lagerort, Einzelstueck, Bestand)? Gelesen wird der aktuelle Stand; zuvor den Bereich sperren. */
+    /** Haengt am Bereich etwas (Lagerort, Einzelstueck, Bestand, Buchtitel)? Gelesen wird der aktuelle Stand; zuvor den Bereich sperren. */
     public function hasContent(string $id): bool
     {
         $stmt = DB::getInstance()->prepare(
             'SELECT EXISTS(SELECT 1 FROM `inventory_storage_locations` WHERE `area_id` = :a1)
                  OR EXISTS(SELECT 1 FROM `inventory_items` WHERE `area_id` = :a2)
-                 OR EXISTS(SELECT 1 FROM `inventory_stocks` WHERE `area_id` = :a3)'
+                 OR EXISTS(SELECT 1 FROM `inventory_stocks` WHERE `area_id` = :a3)
+                 OR EXISTS(SELECT 1 FROM `inventory_book_titles` WHERE `area_id` = :a4)'
         );
-        $stmt->execute(['a1' => $id, 'a2' => $id, 'a3' => $id]);
+        $stmt->execute(['a1' => $id, 'a2' => $id, 'a3' => $id, 'a4' => $id]);
         return (bool) $stmt->fetchColumn();
     }
 

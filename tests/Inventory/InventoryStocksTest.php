@@ -71,7 +71,7 @@ final class InventoryStocksTest extends InventoryTestCase
         $this->assertSame('40', $this->book($stock['id'], 'correction', ['quantity' => 40, 'reason' => 'gezaehlt'])['json']['stock']['quantity']);
         $this->assertSame('29.75', $this->book($stock['id'], 'discard', ['quantity' => 10.25, 'reason' => 'verschuettet', 'day' => '2020-01-15'])['json']['stock']['quantity']);
 
-        $entries = $this->get("/stocks/{$stock['id']}/entries", self::TEACHER)['json'];
+        $entries = $this->get("/stocks/{$stock['id']}/entries", self::RESP)['json'];
         $this->assertSame(3, $entries['total']);
         $this->assertSame(['discard', 'correction', 'receipt'], array_column($entries['entries'], 'kind'), 'die neueste zuerst');
         $this->assertSame(['-10.25', '1.5', '38.5'], array_column($entries['entries'], 'quantity'));
