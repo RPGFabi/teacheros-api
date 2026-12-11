@@ -58,7 +58,7 @@ final class TestDataGenerator
                 }
             }
             $roles = array_column((new RoleOverview())->list(), null, 'key');
-            $teacherRole = $roles['lehrkraft']['id']
+            $teacherRole = ($roles['lehrkraft'] ?? null)?->id
                 ?? throw new CodedException('test_data_role_missing', 409, 'Die Standardrolle Lehrkraft fehlt. Bitte zuerst die Migrationen ausfuehren.');
             return $this->create(TestDataPlan::fromSeed($options->seed), $teacherRole);
         } finally {
