@@ -124,20 +124,58 @@ final class InventoryAccessTest extends InventoryTestCase
         }
     }
 
-    public function testDieVerwaltungMitInventoryManageSiehtKeineInhalte(): void
+    /** Feinschnitt zu #85: `inventory.manage` sieht alle Bereiche samt Inhalt, ändert aber nur dort etwas, wo das Konto verantwortlich ist. */
+    public function testDieVerwaltungMitInventoryManageSiehtAlleInhalteNurLesend(): void
     {
         $manageAndView = '86868686-0000-4586-8586-0000000000b1';
         $this->app->createAccount($manageAndView, 'active', null, 'beides');
         $this->app->grantPermission($manageAndView, 'inventory.manage');
         $this->app->grantPermission($manageAndView, 'inventory.view');
 
-        $this->assertSame(403, $this->get('/items', self::MANAGER)['status'], 'ohne inventory.view');
-        foreach ([$manageAndView, self::ADMIN] as $sub) {
-            $this->assertSame(0, $this->get('/items', $sub)['json']['total'], $sub);
-            $this->assertSame(404, $this->get("/items/{$this->hiddenItem['id']}", $sub)['status'], $sub . ': die Wildcard hebt die Policy nicht auf');
-            $this->assertSame(404, $this->post('/items', ['area_id' => $this->open, 'name' => 'X'], $sub)['status'], $sub);
+        // MANAGER nur mit inventory.manage, ADMIN ueber Wildcard, dazu ein Konto mit beiden Rechten.
+        foreach ([self::MANAGER, self::ADMIN, $manageAndView] as $sub) {
+            $items = $this->get('/items', $sub);
+            $this->assertSame(200, $items['status'], $sub);
+            $this->assertSame(1, $items['json']['total'], $sub . ': Anzahl enthaelt auch den Bereich, den nur die Verwaltung sieht');
+            $this->assertSame(200, $this->get("/items/{$this->hiddenItem['id']}", $sub)['status'], $sub);
+            $this->assertSame(1, $this->get('/items?q=Geheim', $sub)['json']['total'], $sub . ': Suche');
+            $this->assertSame($this->hiddenItem['id'], $this->get("/lookup?number={$this->hiddenItem['number']}", $sub)['json']['item']['id'], $sub . ': Nummernsuche');
+            $this->assertSame(1, $this->get("/stocks?area_id={$this->hidden}", $sub)['json']['total'], $sub);
+            $this->assertSame(200, $this->get("/stocks/{$this->hiddenStock['id']}", $sub)['status'], $sub);
+            $this->assertSame(200, $this->get("/stocks/{$this->hiddenStock['id']}/entries", $sub)['status'], $sub);
+            $this->assertSame(['Tresor'], array_column($this->get("/locations?area_id={$this->hidden}", $sub)['json']['locations'], 'name'), $sub);
+            $this->assertCount(2, $this->get('/areas', $sub)['json']['areas'], $sub);
         }
-        $this->assertCount(2, $this->get('/areas', $manageAndView)['json']['areas'], 'die Bereiche selbst sieht die Verwaltung');
+
+        // Schreiben in einen nur verwalteten Bereich: sichtbar, aber nicht verantwortlich = 403 (nicht 404).
+        foreach ([self::MANAGER, self::ADMIN, $manageAndView] as $sub) {
+            foreach ([
+                ['/items', ['area_id' => $this->hidden, 'name' => 'X']],
+                ["/items/{$this->hiddenItem['id']}/update", ['name' => 'X']],
+                ["/items/{$this->hiddenItem['id']}/discard", ['reason' => 'x']],
+                ["/items/{$this->hiddenItem['id']}/delete", []],
+                ['/stocks', ['area_id' => $this->hidden, 'name' => 'X', 'unit' => 'g']],
+                ["/stocks/{$this->hiddenStock['id']}/receipt", ['quantity' => 1]],
+                ["/stocks/{$this->hiddenStock['id']}/correction", ['quantity' => 1]],
+                ["/stocks/{$this->hiddenStock['id']}/discard", ['quantity' => 1, 'reason' => 'x']],
+                ['/locations', ['area_id' => $this->hidden, 'name' => 'X']],
+                ["/locations/{$this->hiddenLocation['id']}/delete", []],
+            ] as [$path, $body]) {
+                $r = $this->post($path, $body, $sub);
+                $this->assertSame(403, $r['status'], "$sub $path");
+                $this->assertSame('forbidden', $r['json']['code'], "$sub $path");
+            }
+        }
+
+        // Rechte je Bereich: sehen ja, entnehmen und pflegen nein (die Entnahme-Einstellung "managers" gilt nur fuer Verantwortliche).
+        $open = array_column($this->get('/areas', self::MANAGER)['json']['areas'], null, 'id')[$this->open];
+        $this->assertSame(['view' => true, 'withdraw' => false, 'manage_content' => false], $open['access']);
+        $this->assertSame(['view' => true, 'withdraw' => false, 'manage_content' => false], array_column($this->get('/areas', self::ADMIN)['json']['areas'], null, 'id')[$this->hidden]['access']);
+
+        // Ist die Verwaltung selbst verantwortlich, pflegt sie dort den Inhalt.
+        $this->post("/areas/{$this->hidden}/responsibles", ['account_ids' => [self::RESP, self::MANAGER]], self::MANAGER);
+        $this->assertSame(201, $this->post('/items', ['area_id' => $this->hidden, 'name' => 'Eigenes'], self::MANAGER)['status']);
+        $this->assertSame(['view' => true, 'withdraw' => true, 'manage_content' => true], array_column($this->get('/areas', self::MANAGER)['json']['areas'], null, 'id')[$this->hidden]['access']);
     }
 
     public function testEinEntzogenerZugangWirktSofort(): void

@@ -13,7 +13,7 @@ use TeacherOS\Shared\Security\AuthenticationMiddleware;
 use TeacherOS\Shared\Security\PermissionCatalog;
 use TeacherOS\Shared\Security\RequirePermission;
 
-/** Endpunkte der Lagerorte (Ticket #86): Recht `inventory.view`, dann die Policy des Bereichs ({@see StorageLocations}). */
+/** Endpunkte der Lagerorte (Ticket #86): Recht `inventory.view` oder `inventory.manage`, dann die Policy des Bereichs ({@see StorageLocations}). */
 final class StorageLocationsController implements InventoryRouteSection
 {
     public function __construct(private readonly StorageLocations $locations)
@@ -22,7 +22,7 @@ final class StorageLocationsController implements InventoryRouteSection
 
     public function register(ApiRouter $router, string $moduleId, string $path): void
     {
-        $view = ModuleGate::route($moduleId, [RequirePermission::for(PermissionCatalog::INVENTORY_VIEW)]);
+        $view = ModuleGate::route($moduleId, [RequirePermission::forAny([PermissionCatalog::INVENTORY_VIEW, PermissionCatalog::INVENTORY_MANAGE])]);
         $router->get($path . '/locations', [$this, 'index'], $view);
         $router->post($path . '/locations', [$this, 'create'], $view);
         $router->post($path . '/locations/:id/update', [$this, 'update'], $view);

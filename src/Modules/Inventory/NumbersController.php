@@ -12,7 +12,7 @@ use TeacherOS\Shared\Security\AuthenticationMiddleware;
 use TeacherOS\Shared\Security\PermissionCatalog;
 use TeacherOS\Shared\Security\RequirePermission;
 
-/** Endpunkt der Nummernsuche (Ticket #86): `GET .../lookup?number=`, Recht `inventory.view`, dann die Policy des Traegers. */
+/** Endpunkt der Nummernsuche (Ticket #86): `GET .../lookup?number=`, Recht `inventory.view` oder `inventory.manage`, dann die Policy des Traegers. */
 final class NumbersController implements InventoryRouteSection
 {
     public function __construct(private readonly NumberLookup $lookup)
@@ -21,7 +21,7 @@ final class NumbersController implements InventoryRouteSection
 
     public function register(ApiRouter $router, string $moduleId, string $path): void
     {
-        $router->get($path . '/lookup', [$this, 'lookup'], ModuleGate::route($moduleId, [RequirePermission::for(PermissionCatalog::INVENTORY_VIEW)]));
+        $router->get($path . '/lookup', [$this, 'lookup'], ModuleGate::route($moduleId, [RequirePermission::forAny([PermissionCatalog::INVENTORY_VIEW, PermissionCatalog::INVENTORY_MANAGE])]));
     }
 
     public function lookup(Request $request, Response $response): void

@@ -287,14 +287,14 @@ final class InventoryAreasTest extends InventoryTestCase
 
     // --- Sichtbarkeit ---
 
-    public function testDieVerwaltungSiehtAlleBereicheAberKeinenInhalt(): void
+    public function testDieVerwaltungSiehtAlleBereicheMitInhaltAberPflegtNurEigene(): void
     {
         $chemie = $this->area('Chemie', [self::RESP], ['visibility' => 'managers', 'withdrawal' => 'managers']);
 
         $areas = $this->get('/areas', self::MANAGER)['json']['areas'];
 
         $this->assertSame([$chemie], array_column($areas, 'id'));
-        $this->assertSame(['view' => false, 'withdraw' => false, 'manage_content' => false], $areas[0]['access'], 'die Verwaltung pflegt Inhalte nur, wo sie selbst verantwortlich ist');
+        $this->assertSame(['view' => true, 'withdraw' => false, 'manage_content' => false], $areas[0]['access'], 'die Verwaltung sieht alles, entnimmt und pflegt aber nur nach Einstellung und Verantwortung');
     }
 
     public function testAlleLehrkraeftesehenBereicheMitDerVorgabeAndereKontenNicht(): void
@@ -346,7 +346,7 @@ final class InventoryAreasTest extends InventoryTestCase
 
         $areas = $this->get('/areas', self::ADMIN)['json']['areas'];
 
-        $this->assertSame(['view' => false, 'withdraw' => false, 'manage_content' => false], $areas[0]['access']);
+        $this->assertSame(['view' => true, 'withdraw' => false, 'manage_content' => false], $areas[0]['access']);
         $this->post("/areas/{$id}/responsibles", ['account_ids' => [self::RESP, self::ADMIN]], self::ADMIN);
         $this->assertSame(['view' => true, 'withdraw' => true, 'manage_content' => true], $this->get('/areas', self::ADMIN)['json']['areas'][0]['access']);
     }

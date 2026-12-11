@@ -13,7 +13,7 @@ use TeacherOS\Shared\Security\AuthenticationMiddleware;
 use TeacherOS\Shared\Security\PermissionCatalog;
 use TeacherOS\Shared\Security\RequirePermission;
 
-/** Endpunkte der Einzelstuecke (Ticket #86): Recht `inventory.view`, dann die Policy des Bereichs ({@see Items}). */
+/** Endpunkte der Einzelstuecke (Ticket #86): Recht `inventory.view` oder `inventory.manage`, dann die Policy des Bereichs ({@see Items}). */
 final class ItemsController implements InventoryRouteSection
 {
     public function __construct(private readonly Items $items)
@@ -22,7 +22,7 @@ final class ItemsController implements InventoryRouteSection
 
     public function register(ApiRouter $router, string $moduleId, string $path): void
     {
-        $view = ModuleGate::route($moduleId, [RequirePermission::for(PermissionCatalog::INVENTORY_VIEW)]);
+        $view = ModuleGate::route($moduleId, [RequirePermission::forAny([PermissionCatalog::INVENTORY_VIEW, PermissionCatalog::INVENTORY_MANAGE])]);
         $router->get($path . '/items', [$this, 'index'], $view);
         $router->get($path . '/items/:id', [$this, 'show'], $view);
         $router->post($path . '/items', [$this, 'create'], $view);

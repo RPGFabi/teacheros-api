@@ -17,7 +17,7 @@ use TeacherOS\Shared\Uuid;
  * Inventarbereiche einrichten und einstellen (Ticket #86, GLOSSARY.md: Inventarbereich, Bereichsverantwortliche/r; Source of Truth
  * 17.17 Nr. 3): anlegen, umbenennen, Sichtbarkeit und Entnahmerecht einstellen (`teachers`, `selected`, `managers`), Verantwortliche
  * und ausgewaehlte Konten festlegen, leere Bereiche loeschen. Das ist die Verwaltung (Recht `inventory.manage`): sie sieht alle
- * Bereiche, aber ihren Inhalt nur, wo das Konto auch laut {@see InventoryAccessPolicy} dazu berechtigt ist.
+ * Bereiche samt Inhalt (nur lesend), pflegt den Inhalt aber nur, wo es selbst verantwortlich ist ({@see InventoryAccessPolicy}).
  *
  * Sperren: zuerst die Bereichszeile (`FOR UPDATE`), dann die Konten (gemeinsam), dann geschrieben; Inhalte (Einzelstuecke, Bestaende)
  * sperren den Bereich gemeinsam, so laufen sie und das Loeschen oder Umstellen nacheinander.
