@@ -37,7 +37,7 @@ final class ApiRouter extends Router
                 if ($e->getHttpCode() === 500) {
                     throw $e;
                 }
-                $response->json(['error' => $e->getMessage(), 'code' => $e->errorCode], $e->getHttpCode());
+                $response->json([...$e->details, 'error' => $e->getMessage(), 'code' => $e->errorCode], $e->getHttpCode());
                 return false;
             }
         };

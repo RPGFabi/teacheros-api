@@ -206,6 +206,89 @@ final class AuditLog
     /** Eine noch nie gültige Fachgruppenmitgliedschaft wurde gelöscht (Ticket #74); Objekt: Kennung, Kontext wie beim Anlegen. */
     public const TEACHING_GROUP_MEMBERSHIP_DELETED = 'teaching_group_membership.deleted';
 
+    // --- Inventar ---
+
+    /** Ein Inventarbereich wurde angelegt (Ticket #86); Objekt `inventory_area`: Kennung, Kontext: name, kind (`general` oder `books`), visibility, withdrawal. */
+    public const INVENTORY_AREA_CREATED = 'inventory_area.created';
+
+    /** Name, Sichtbarkeit oder Entnahmerecht eines Bereichs geaendert (Ticket #86); Objekt: Kennung, Kontext: old_name, name, visibility, withdrawal. */
+    public const INVENTORY_AREA_UPDATED = 'inventory_area.updated';
+
+    /** Die Verantwortlichen eines Bereichs wurden neu gesetzt (Ticket #86); Objekt: Kennung, Kontext: added und removed (Konto-Kennungen). */
+    public const INVENTORY_AREA_RESPONSIBLES_CHANGED = 'inventory_area.responsibles_changed';
+
+    /** Die ausgewaehlten Konten eines Bereichs wurden neu gesetzt (Ticket #86); Objekt: Kennung, Kontext: added und removed (Konto-Kennungen). */
+    public const INVENTORY_AREA_SELECTED_CHANGED = 'inventory_area.selected_changed';
+
+    /** Ein leerer Bereich wurde endgueltig geloescht (Ticket #86); Objekt: Kennung, Kontext: name, kind. */
+    public const INVENTORY_AREA_DELETED = 'inventory_area.deleted';
+
+    /** Ein Lagerort wurde angelegt (Ticket #86); Objekt `inventory_location`: Kennung, Kontext: area_id, name. */
+    public const INVENTORY_LOCATION_CREATED = 'inventory_location.created';
+
+    /** Ein Lagerort wurde umbenannt (Ticket #86); Objekt: Kennung, Kontext: area_id, old_name, name. */
+    public const INVENTORY_LOCATION_UPDATED = 'inventory_location.updated';
+
+    /** Ein unbenutzter Lagerort wurde geloescht (Ticket #86); Objekt: Kennung, Kontext: area_id, name. */
+    public const INVENTORY_LOCATION_DELETED = 'inventory_location.deleted';
+
+    /** Ein Einzelstueck wurde angelegt (Ticket #86); Objekt `inventory_item`: Kennung, Kontext: area_id, number, name. */
+    public const INVENTORY_ITEM_CREATED = 'inventory_item.created';
+
+    /** Ein Einzelstueck wurde bearbeitet (Ticket #86); Objekt: Kennung, Kontext: area_id, number. */
+    public const INVENTORY_ITEM_UPDATED = 'inventory_item.updated';
+
+    /** Ein Einzelstueck wurde ausgetragen (Ticket #86); Objekt: Kennung, Kontext: area_id, number, day. Der Grund (freier Text) steht nur in der Historie des Einzelstuecks. */
+    public const INVENTORY_ITEM_DISCARDED = 'inventory_item.discarded';
+
+    /** Ein ausgetragenes Einzelstueck wurde zurueckgeholt (Ticket #86); Objekt: Kennung, Kontext: area_id, number. */
+    public const INVENTORY_ITEM_RESTORED = 'inventory_item.restored';
+
+    /** Ein nie benutztes Einzelstueck wurde endgueltig geloescht (Ticket #86); Objekt: Kennung, Kontext: area_id, number (die Nummer bleibt reserviert). */
+    public const INVENTORY_ITEM_DELETED = 'inventory_item.deleted';
+
+    /** Ein Buchtitel wurde angelegt (Ticket #88); Objekt `inventory_book_title`: Kennung, Kontext: area_id, title, isbn. */
+    public const INVENTORY_BOOK_TITLE_CREATED = 'inventory_book_title.created';
+
+    /** Ein Buchtitel wurde bearbeitet (Ticket #88); Objekt: Kennung, Kontext: area_id, old_title, title, isbn. */
+    public const INVENTORY_BOOK_TITLE_UPDATED = 'inventory_book_title.updated';
+
+    /** Ein Buchtitel ohne Exemplare wurde geloescht (Ticket #88); Objekt: Kennung, Kontext: area_id, title. */
+    public const INVENTORY_BOOK_TITLE_DELETED = 'inventory_book_title.deleted';
+
+    /** Viele Exemplare eines Buchtitels wurden auf einmal erzeugt (Ticket #88); Objekt `inventory_book_title`: Kennung des Buchtitels, Kontext: area_id, quantity, first_number, last_number, request_id. */
+    public const INVENTORY_COPIES_CREATED = 'inventory_copies.created';
+
+    /** Ein vorhandenes Buch wurde mit seinem Strichcode als Exemplar uebernommen (Ticket #88); Objekt `inventory_item`: Kennung, Kontext: area_id, title_id, number, origin (`scanned`). */
+    public const INVENTORY_COPY_ADOPTED = 'inventory_copy.adopted';
+
+    /** Exemplare wurden aus einer CSV-Datei uebernommen (Ticket #88); Objekt `inventory_area`: Kennung der Buecherverwaltung, Kontext: area_id, copies, new_titles. */
+    public const INVENTORY_COPIES_IMPORTED = 'inventory_copies.imported';
+
+    /** Ein Bestand wurde angelegt (Ticket #86); Objekt `inventory_stock`: Kennung, Kontext: area_id, name, unit. Buchungen stehen im Buchungsjournal des Bestands, nicht hier. */
+    public const INVENTORY_STOCK_CREATED = 'inventory_stock.created';
+
+    /** Ein Bestand wurde bearbeitet (Ticket #86); Objekt: Kennung, Kontext: area_id, name. */
+    public const INVENTORY_STOCK_UPDATED = 'inventory_stock.updated';
+
+    /** Ein nie bebuchter Bestand wurde endgueltig geloescht (Ticket #86); Objekt: Kennung, Kontext: area_id, name. */
+    public const INVENTORY_STOCK_DELETED = 'inventory_stock.deleted';
+
+    /** Ein Schaden wurde gemeldet (Ticket #87); Objekt `inventory_damage`: Kennung, Kontext: area_id, subject_kind (immer `item`, auch ein Exemplar ist ein Einzelstueck), subject_id, day, bei einer Ausleihe loan_id. Der Text steht nicht im Protokoll. */
+    public const INVENTORY_DAMAGE_REPORTED = 'inventory_damage.reported';
+
+    /** Ein Schaden wurde als repariert markiert (Ticket #87); Objekt: Kennung, Kontext: area_id, subject_kind, subject_id, day. */
+    public const INVENTORY_DAMAGE_REPAIRED = 'inventory_damage.repaired';
+
+    /** Ein Exemplar wurde ausgeliehen (Ticket #89); Objekt `inventory_loan`: Kennung, Kontext: area_id, item_id, student_id (nur die Kennung, kein Name). */
+    public const INVENTORY_LOAN_ISSUED = 'inventory_loan.issued';
+
+    /** Ein Exemplar wurde zurueckgegeben (Ticket #89); Objekt: Kennung, Kontext: area_id, item_id, student_id, damage_id (wenn bei der Rueckgabe ein Schaden gemeldet wurde; der Text steht nicht im Protokoll). */
+    public const INVENTORY_LOAN_RETURNED = 'inventory_loan.returned';
+
+    /** Ein ausgeliehenes Exemplar gilt als verloren (Ticket #89); die Ausleihe endet, das Exemplar wird mit Grund "verloren" ausgetragen. Objekt: Kennung, Kontext: area_id, item_id, student_id. */
+    public const INVENTORY_LOAN_LOST = 'inventory_loan.lost';
+
     /** @param array<string,scalar>|null $context */
     public function record(Actor $actor, string $action, string $objectType, string $objectId, ?array $context = null): void
     {
