@@ -39,6 +39,7 @@ final class Gs1CheckDigitTest extends TestCase
         $this->assertSame('1.5', Quantity::fromInput('1,5', 'x')->toString());
         $this->assertSame('1.500', Quantity::fromInput(1.5, 'x')->toDecimal());
         $this->assertSame('0.1', Quantity::fromInput(0.1, 'x')->toString());
+        $this->assertSame('99999999999.999', Quantity::fromInput(99999999999.999, 'x')->toString());
         $this->assertSame('38', Quantity::fromDecimal('38.000')->toString());
         $this->assertSame('-0.25', Quantity::fromDecimal('-0.250')->toString());
         $this->assertSame(0, Quantity::fromInput('0', 'x')->milli);
@@ -47,7 +48,21 @@ final class Gs1CheckDigitTest extends TestCase
     /** @return array<string,array{0:mixed}> */
     public static function badQuantities(): array
     {
-        return ['vier Nachkommastellen' => ['1.0001'], 'negativ' => ['-1'], 'Text' => ['viel'], 'leer' => [''], 'null' => [null], 'Liste' => [[1]], 'zu gross' => ['100000000000'], 'Exponent' => ['1e3']];
+        return [
+            'vier Nachkommastellen' => ['1.0001'],
+            'Zahl mit sieben Nachkommastellen' => [1.0000001],
+            'Zahl wird sonst aufgerundet' => [0.9999999],
+            'Zahl wird sonst zu null' => [0.0000001],
+            'Unendlich' => [INF],
+            'Keine Zahl' => [NAN],
+            'negativ' => ['-1'],
+            'Text' => ['viel'],
+            'leer' => [''],
+            'null' => [null],
+            'Liste' => [[1]],
+            'zu gross' => ['100000000000'],
+            'Exponent' => ['1e3'],
+        ];
     }
 
     #[DataProvider('badQuantities')]
