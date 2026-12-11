@@ -21,6 +21,11 @@ use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipKind;
 use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipRoutes;
 use TeacherOS\Modules\TeachingGroupMemberships\TeachingGroupMembershipsModule;
 use TeacherOS\Modules\Classes\ClassesModule;
+use TeacherOS\Modules\Inventory\InventoryModule;
+use TeacherOS\Modules\Inventory\InventoryRoutes;
+use TeacherOS\Modules\Inventory\ItemLinkGuard;
+use TeacherOS\Modules\Inventory\ItemLinkGuards;
+use TeacherOS\Modules\Inventory\NumberAllocator;
 use TeacherOS\Modules\Classes\ClassLinkGuard;
 use TeacherOS\Modules\Classes\ClassLinkGuards;
 use TeacherOS\Modules\Classes\ClassRoutes;
@@ -177,6 +182,25 @@ final class TestTeachingGroupClassRemovalGuard implements TeachingGroupClassRemo
     }
 }
 
+/**
+ * Test-Verknuepfung fuer den Erweiterungspunkt der Einzelstuecke des Inventars (Ticket #86), wie es spaeter Schaeden und
+ * Buchausleihen tun: verknuepft ist, was in `test_item_links` steht.
+ */
+final class TestItemLinkGuard implements ItemLinkGuard
+{
+    public function label(): string
+    {
+        return 'Testverknüpfung';
+    }
+
+    public function isLinked(string $itemId): bool
+    {
+        $stmt = DB::getInstance()->prepare('SELECT 1 FROM `test_item_links` WHERE `item_id` = :id');
+        $stmt->execute(['id' => $itemId]);
+        return $stmt->fetchColumn() !== false;
+    }
+}
+
 return static function (ApiRouter $router, ExtensionPoints $points): void {
     $router->get(
         '/api/test/observe-probe',
@@ -273,11 +297,31 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
         ModuleGate::route(ModuleCatalog::CORE, [RequirePermission::for(PermissionCatalog::ACCOUNTS_VIEW)]),
     );
 
+    // Inventar (Ticket #86): unter `observe` (Modulpruefung vor den Rechten) und, unter dem echten Modul, mit der Test-Uhr (TEST_TODAY).
+    $inventory = new InventoryModule();
+    InventoryRoutes::register($router, $inventory->services($points), ModuleCatalog::OBSERVE, '/api/test/observe-inventory');
+    InventoryRoutes::register(
+        $router,
+        $inventory->services($points, is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock()),
+        ModuleCatalog::INVENTORY,
+        '/api/test/dated-inventory',
+    );
+    // Stellvertretend fuer die Buecher (Ticket #88): reserviert einen fremden Strichcode ueber die Nummernvergabe, wie es der Import tut.
+    $router->post(
+        '/api/test/inventory-reserve',
+        static function (Request $request, Response $response): void {
+            $barcode = (new NumberAllocator())->reserve((string) $request->getBody('barcode'), 'copy', '00000000-0000-4000-8000-000000000000');
+            $response->json(['barcode' => $barcode], 201);
+        },
+        ModuleGate::route(ModuleCatalog::INVENTORY, [RequirePermission::for(PermissionCatalog::INVENTORY_MANAGE)]),
+    );
+
     // Die Test-Pruefungen haengen hinter den echten (Tickets #56, #57, #63, #65).
     $points->get(SchoolYearGuards::class)->register(new TestSchoolYearGuard());
     $points->get(ClassLinkGuards::class)->register(new TestClassLinkGuard());
     $points->get(SubjectLinkGuards::class)->register(new TestSubjectLinkGuard());
     $points->get(TeachingGroupLinkGuards::class)->register(new TestTeachingGroupLinkGuard());
     $points->get(StudentLinkGuards::class)->register(new TestStudentLinkGuard());
+    $points->get(ItemLinkGuards::class)->register(new TestItemLinkGuard());
     $points->get(TeachingGroupClassRemovalGuards::class)->register(new TestTeachingGroupClassRemovalGuard());
 };
