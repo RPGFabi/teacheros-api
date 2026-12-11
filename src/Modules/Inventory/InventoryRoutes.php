@@ -38,6 +38,7 @@ final class InventoryRoutes
             // --- Stufe 2 (Ticket #87): Entnahme, Mindestbestand, Schaeden. Hier einhaengen.
 
             // --- Stufe 3 (Ticket #88): Buchtitel, Exemplare, Etiketten. Hier einhaengen.
+            ...BookRoutes::sections($services),
 
         ];
     }

@@ -231,6 +231,24 @@ final class AuditLog
     /** Ein nie benutztes Einzelstueck wurde endgueltig geloescht (Ticket #86); Objekt: Kennung, Kontext: area_id, number (die Nummer bleibt reserviert). */
     public const INVENTORY_ITEM_DELETED = 'inventory_item.deleted';
 
+    /** Ein Buchtitel wurde angelegt (Ticket #88); Objekt `inventory_book_title`: Kennung, Kontext: area_id, title, isbn. */
+    public const INVENTORY_BOOK_TITLE_CREATED = 'inventory_book_title.created';
+
+    /** Ein Buchtitel wurde bearbeitet (Ticket #88); Objekt: Kennung, Kontext: area_id, old_title, title, isbn. */
+    public const INVENTORY_BOOK_TITLE_UPDATED = 'inventory_book_title.updated';
+
+    /** Ein Buchtitel ohne Exemplare wurde geloescht (Ticket #88); Objekt: Kennung, Kontext: area_id, title. */
+    public const INVENTORY_BOOK_TITLE_DELETED = 'inventory_book_title.deleted';
+
+    /** Viele Exemplare eines Buchtitels wurden auf einmal erzeugt (Ticket #88); Objekt `inventory_book_title`: Kennung des Buchtitels, Kontext: area_id, quantity, first_number, last_number, request_id. */
+    public const INVENTORY_COPIES_CREATED = 'inventory_copies.created';
+
+    /** Ein vorhandenes Buch wurde mit seinem Strichcode als Exemplar uebernommen (Ticket #88); Objekt `inventory_item`: Kennung, Kontext: area_id, title_id, number, origin (`scanned`). */
+    public const INVENTORY_COPY_ADOPTED = 'inventory_copy.adopted';
+
+    /** Exemplare wurden aus einer CSV-Datei uebernommen (Ticket #88); Objekt `inventory_area`: Kennung der Buecherverwaltung, Kontext: area_id, copies, new_titles. */
+    public const INVENTORY_COPIES_IMPORTED = 'inventory_copies.imported';
+
     /** Ein Bestand wurde angelegt (Ticket #86); Objekt `inventory_stock`: Kennung, Kontext: area_id, name, unit. Buchungen stehen im Buchungsjournal des Bestands, nicht hier. */
     public const INVENTORY_STOCK_CREATED = 'inventory_stock.created';
 

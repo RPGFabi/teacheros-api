@@ -71,10 +71,10 @@ final class NumberAllocator
 
     /**
      * Reserviert einen vorhandenen Strichcode (Text, getrimmt, 1 bis 64 Zeichen, Gross-/Kleinschreibung unterschieden) fuer einen
-     * Traeger. Ob es eine ISBN ist (die kein Strichcode eines Exemplars sein darf), prueft die Stufe 3.
+     * Traeger. Eine gueltige ISBN wird fuer Exemplare (`copy`) abgelehnt ({@see CopyBarcode}).
      *
      * @return string der gespeicherte, getrimmte Strichcode
-     * @throws CodedException `invalid_request` (400), `number_taken` (409, {@see NumberTaken}, ohne Hinweis auf den Traeger)
+     * @throws CodedException `invalid_request` (400), `isbn_not_copy_number` (400), `number_taken` (409, {@see NumberTaken}, ohne Hinweis auf den Traeger)
      */
     public function reserve(string $barcode, string $kind, string $ownerId): string
     {
@@ -82,6 +82,9 @@ final class NumberAllocator
         $length = mb_strlen($barcode);
         if ($length < 1 || $length > self::MAX_LENGTH) {
             throw new CodedException('invalid_request', 400, 'Bitte einen Strichcode mit 1 bis ' . self::MAX_LENGTH . ' Zeichen angeben.');
+        }
+        if ($kind === Copies::KIND && Isbn::isValid($barcode)) {
+            throw CopyBarcode::isbn(); // eine ISBN ist keine Nummer eines Exemplars (17.17 Nr. 6), auf jedem Weg
         }
         try {
             DB::getInstance()->prepare('INSERT INTO `inventory_numbers` (`number`, `kind`, `owner_id`) VALUES (:number, :kind, :owner)')
