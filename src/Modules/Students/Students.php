@@ -178,6 +178,24 @@ final class Students
     }
 
     /**
+     * Traegt ein fehlendes Geburtsdatum nach (Schuelerimport, Ticket #21: Die Verwaltung hat die Zeile dieser Schueler/in
+     * zugeordnet). Ein vorhandenes Geburtsdatum wird nie ueberschrieben.
+     *
+     * @throws CodedException `student_not_found` (404), `student_birth_date_known` (409)
+     */
+    public function addBirthDate(Actor $actor, string $id, string $birthDate): void
+    {
+        Transactions::run(function () use ($actor, $id, $birthDate): void {
+            $student = $this->repository->lock($id) ?? self::notFound();
+            if ($student->birthDate !== null) {
+                throw new CodedException('student_birth_date_known', 409, 'Das Geburtsdatum der Schüler/in ist schon bekannt und wird nicht überschrieben.');
+            }
+            $this->repository->setBirthDate($id, $birthDate);
+            $this->audit->record($actor, AuditLog::STUDENT_BIRTH_DATE_ADDED, 'student', $id);
+        });
+    }
+
+    /**
      * Loescht Schueler/in und Person endgueltig, solange nirgends etwas an ihr haengt.
      *
      * @throws CodedException `student_not_found` (404), `student_linked` (409)

@@ -83,6 +83,51 @@ final class StudentRepository
         return array_map('strval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
     }
 
+    /**
+     * Sperrt alle Schueler/innen mit einem dieser Namen (ohne Gross-/Kleinschreibung, jedes Geburtsdatum) fuer die laufende
+     * Transaktion, wie {@see self::lock()} zuerst die Personen, dann die Schuelerschaften. Die Indexluecken sind mit gesperrt: Bis
+     * zum Ende der Transaktion kommt auch keine gleichnamige Person hinzu (Schuelerimport, Ticket #21).
+     *
+     * @param list<StudentName> $names
+     * @return list<string> ihre Kennungen
+     */
+    public function lockByNames(array $names): array
+    {
+        $keys = array_values(array_unique(array_map(static fn (StudentName $n): string => $n->key(), $names)));
+        if ($keys === []) {
+            return [];
+        }
+        $pdo = DB::getInstance();
+        $persons = $pdo->prepare('SELECT `id` FROM `persons` WHERE `name_key` IN (' . self::placeholders($keys) . ') ORDER BY `id` FOR UPDATE');
+        $persons->execute($keys);
+        $ids = $persons->fetchAll(\PDO::FETCH_COLUMN);
+        if ($ids === []) {
+            return [];
+        }
+        $students = $pdo->prepare('SELECT `person_id` FROM `students` WHERE `person_id` IN (' . self::placeholders($ids) . ') ORDER BY `person_id` FOR UPDATE');
+        $students->execute($ids);
+        return array_map('strval', $students->fetchAll(\PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * Die Schueler/innen zu diesen Kennungen mit ihrem Status am Tag $today, nach Anlage.
+     *
+     * @param list<string> $ids
+     * @return list<Student>
+     */
+    public function findMany(array $ids, string $today): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $stmt = DB::getInstance()->prepare(
+            'SELECT ' . self::COLUMNS . ', ' . StudentLeaveRepository::leftOnSql() . ' AS `left_today` FROM `students` s JOIN `persons` p ON p.`id` = s.`person_id`
+             WHERE s.`person_id` IN (' . self::placeholders($ids) . ') ORDER BY p.`created_at`, p.`id`'
+        );
+        $stmt->execute([$today, $today, ...$ids]);
+        return array_map(self::row(...), $stmt->fetchAll(\PDO::FETCH_ASSOC));
+    }
+
     /** Legt Person und Schuelerschaft an; der Aufrufer sorgt fuer die Transaktion. */
     public function insert(string $id, StudentInput $input): void
     {
@@ -97,6 +142,11 @@ final class StudentRepository
         DB::getInstance()
             ->prepare('UPDATE `persons` SET `first_name` = :first, `last_name` = :last, `name_key` = :key WHERE `id` = :id')
             ->execute(['id' => $id, 'first' => $name->firstName, 'last' => $name->lastName, 'key' => $name->key()]);
+    }
+
+    public function setBirthDate(string $id, string $birthDate): void
+    {
+        DB::getInstance()->prepare('UPDATE `persons` SET `birth_date` = :birth WHERE `id` = :id')->execute(['id' => $id, 'birth' => $birthDate]);
     }
 
     /** Loescht Schuelerschaft und Person; der Aufrufer sorgt fuer die Transaktion. */
@@ -125,6 +175,12 @@ final class StudentRepository
             array_push($params, $today, $today);
         }
         return [$conditions === [] ? '' : ' WHERE ' . implode(' AND ', $conditions), $params];
+    }
+
+    /** @param list<string> $values */
+    private static function placeholders(array $values): string
+    {
+        return implode(', ', array_fill(0, count($values), '?'));
     }
 
     /** @param array<string,mixed> $r */
