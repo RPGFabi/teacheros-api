@@ -40,6 +40,7 @@ final class InventoryRoutes
             new DamagesController($services->damages),
 
             // --- Stufe 3 (Ticket #88): Buchtitel, Exemplare, Etiketten. Hier einhaengen.
+            ...BookRoutes::sections($services),
 
         ];
     }

@@ -44,15 +44,16 @@ final class AreaRepository
         DB::getInstance()->prepare('DELETE FROM `inventory_areas` WHERE `id` = :id')->execute(['id' => $id]);
     }
 
-    /** Haengt am Bereich etwas (Lagerort, Einzelstueck, Bestand)? Gelesen wird der aktuelle Stand; zuvor den Bereich sperren. */
+    /** Haengt am Bereich etwas (Lagerort, Einzelstueck, Bestand, Buchtitel)? Gelesen wird der aktuelle Stand; zuvor den Bereich sperren. */
     public function hasContent(string $id): bool
     {
         $stmt = DB::getInstance()->prepare(
             'SELECT EXISTS(SELECT 1 FROM `inventory_storage_locations` WHERE `area_id` = :a1)
                  OR EXISTS(SELECT 1 FROM `inventory_items` WHERE `area_id` = :a2)
-                 OR EXISTS(SELECT 1 FROM `inventory_stocks` WHERE `area_id` = :a3)'
+                 OR EXISTS(SELECT 1 FROM `inventory_stocks` WHERE `area_id` = :a3)
+                 OR EXISTS(SELECT 1 FROM `inventory_book_titles` WHERE `area_id` = :a4)'
         );
-        $stmt->execute(['a1' => $id, 'a2' => $id, 'a3' => $id]);
+        $stmt->execute(['a1' => $id, 'a2' => $id, 'a3' => $id, 'a4' => $id]);
         return (bool) $stmt->fetchColumn();
     }
 
