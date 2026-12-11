@@ -637,6 +637,10 @@ ADR 0002 B3 und G2. Ein Konto mit `accounts.mfa_required` (ODER über das Merkma
 - Web: `App` zeigt bei `session.mfa_enrollment_required` oder einer `403 mfa_enrollment_required` mitten in der Sitzung statt der Portale die Seite „Zweiten Faktor einrichten“ (`src/auth/MfaEnrollmentPage.tsx`): QR-Code und Schlüssel, Code bestätigen, Wiederherstellungscodes, danach Abmelden mit Hinweis und neue Anmeldung mit TOTP-Challenge. Ist TOTP schon eingerichtet (`409 mfa_already_enabled`), nur neu anmelden.
 - Tests: `tests/Security/MfaEnforcementTest.php` (HTTP gegen MariaDB und den Auth-Stub, `AuthStub::mfaRequirementCalls()`, Skript-Kind `mfa-requirement`), E2E in `tests/e2e/first-admin-invite.sh` (Schuladmin richtet TOTP ein, meldet sich mit Code an). Testaufbau mit `HttpTestApp::assignRole` berechnet `mfa_required` nicht neu; Konten aus dem Testaufbau sind deshalb ohne Pflicht.
 
+## Testdaten-Generator (Ticket #22)
+
+CLI: php bin/generate-test-data.php --seed=22 [--reset]. Nur mit TEST_DATA_GENERATOR_ENABLED=true in einer Entwicklungs-/Testinstanz. Erzeugt ein festes Schuljahr mit zwei Klassen zu je 25–30 synthetischen Schüler/innen, drei eingeladenen Lehrkräften, Klassenleitungen, Fächern und Fachgruppen samt Mitgliedschaften. Einladungen ohne E-Mail lösen keinen Mailversand aus. Vorhandene Daten führen immer zum Abbruch; ein vollständiger Reset und Erziehungsberechtigte als Personen sind mit den vorhandenen Services noch nicht möglich und ausdrücklich als Einschränkungen vereinbart. Aufruf, Exit-Codes und Tests: [Testdaten-Generator](test-data-generator.md).
+
 ## Weiterführend
 
 - [Architektur](architecture.md) · [Roadmap](roadmap.md) · [Entscheidungen](decisions/) · [Glossar](../GLOSSARY.md)
