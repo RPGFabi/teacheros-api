@@ -1,6 +1,6 @@
 # Testdaten-Generator (Issue #22)
 
-Der CLI-Befehl erzeugt ausschließlich synthetische Daten über die vorhandenen, unveränderten Domänen-Services. Er ist standardmäßig ausgeschaltet.
+Der CLI-Befehl erzeugt ausschließlich synthetische Daten über die normalen Domänen-Services. Er ist standardmäßig ausgeschaltet.
 
 ## Aufruf und Voraussetzungen
 
@@ -27,6 +27,7 @@ Unbekannte, doppelte und unvollständige Optionen werden abgelehnt. --seed ist P
 
 - Schuljahr 2026/27 vom 14.09.2026 bis 29.07.2027, bewusst feste Daten: derselbe Seed bleibt auch an einem anderen Tag reproduzierbar.
 - Zwei Klassen der Stufe 7: „7a Fiktiv“ und „7b Fiktiv“, je 25–30 Schüler/innen mit Namen „Fiktiv-… Muster-…“ und synthetischen Geburtsdaten.
+- Je Schüler/in eine oder zwei Erziehungsberechtigte „Fiktiv-Eltern-… Muster-…“ mit demselben Nachnamen, als Personen ohne Schülerschaft, Geburtsdatum und Konto. Die Zuordnung zum Kind wird **nicht** gespeichert: Beziehung, Sorgerecht und Befugnisse kommen mit P3 (Source of Truth, student_guardians).
 - Drei Konten mit Anmeldenamen fiktiv.lehrkraft.<seed>.<nummer>, Status eingeladen, Standardrolle Lehrkraft und der normalen MFA-Pflicht.
 - Eine Klassenleitung je Klasse; Fächer Mathematik, Deutsch und Alltagskultur; je Klasse eine Fachgruppe pro Fach mit Lehrkraft-Zuordnung und allen Klassenmitgliedern.
 - Zuordnungen und Mitgliedschaften ab Schuljahresbeginn mit offenem Ende bis zum Schuljahresende. Nach Ablauf des festen Schuljahres sind sie entsprechend Historie.
@@ -41,10 +42,7 @@ Vor dem ersten Schreibzugriff wird der Bestand einschließlich archivierter Date
 
 Bei Bestand wird ohne --reset mit test_data_exists abgebrochen. **--reset ist kein Umgehen der Domänenregeln:** Bei Bestand wird ausdrücklich test_data_reset_unavailable gemeldet, ohne Änderungen oder erneute Einladungen. Auf einer leeren Datenbank ist --reset unschädlich und erzeugt denselben Datensatz wie ohne die Option.
 
-Diese Einschränkungen sind für #22 bewusst vereinbart, um ausschließlich vorhandene Services zu verwenden:
-
-1. **Erziehungsberechtigte als Personen fehlen:** Es gibt auf integration/m0 keinen allgemeinen Service zur Personenanlage oder zur Anlage von Erziehungsberechtigten. Students::create würde ihnen fälschlich eine Schülerschaft geben. Der Generator erzeugt deshalb keine solchen Ersatzdatensätze. Dieser Teil des ursprünglichen Issue-Umfangs bleibt offen.
-2. **Kein vollständiger Reset:** Die vorhandenen Services schützen bereits gültige Mitgliedschaften und Zuordnungen als Historie; außerdem gibt es keinen allgemeinen Service zum Entfernen eingeladener Konten. Ein SQL-Reset, gelockerte Guards, manipulierte Uhren oder Änderungen an der Rechteverwaltung werden nicht eingebaut. Für einen neuen Seed ist eine neue, migrierte Entwicklungs-/Testdatenbank nötig. Ein vollständiger Reset bleibt bis zu einer passenden Domänenschnittstelle offen.
+Ein Reset ist bewusst nicht vorgesehen: Die Services schützen bereits gültige Mitgliedschaften und Zuordnungen als Historie, und es gibt keinen allgemeinen Service zum Entfernen eingeladener Konten. Ein SQL-Reset oder gelockerte Regeln werden nicht eingebaut. Ein erneuter Lauf ist dadurch gefahrlos; für einen neuen Seed eine neue, migrierte Entwicklungs-/Testdatenbank verwenden.
 
 Jede Service-Aktion behält ihre eigene Transaktion und ihren Audit-Eintrag mit Akteur cli. Ein Fehler kann deshalb bereits erfolgreich erzeugte Daten zurücklassen, insbesondere nach der ersten erfolgreichen Einladung. Es gibt keinen automatischen Löschversuch; ein weiterer Aufruf lehnt diesen Bestand ab. Bei einem Auth-Ausfall vor der ersten erfolgreichen Einladung bleibt die Datenbank unverändert und der Aufruf kann wiederholt werden.
 
@@ -52,7 +50,7 @@ Jede Service-Aktion behält ihre eigene Transaktion und ihren Audit-Eintrag mit 
 
 | Code | Bedeutung |
 |---|---|
-| 0 | Datensatz erzeugt (einschließlich Hinweis auf fehlende Erziehungsberechtigte und Reset) |
+| 0 | Datensatz erzeugt |
 | 1 | Unerwarteter Fehler, etwa fehlende Migrationen oder falsche DB-Konfiguration |
 | 2 | Ungültiger CLI-Aufruf |
 | 3 | Abgelehnt: test_data_disabled, test_data_exists, test_data_reset_unavailable, test_data_busy oder fachlicher Service-Fehler |

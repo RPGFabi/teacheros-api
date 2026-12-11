@@ -11,6 +11,8 @@ use TeacherOS\Modules\ClassLeaders\ClassLeaderKind;
 use TeacherOS\Modules\ClassMemberships\ClassMemberships;
 use TeacherOS\Modules\Classes\Classes;
 use TeacherOS\Modules\Classes\ClassInput;
+use TeacherOS\Modules\Persons\PersonName;
+use TeacherOS\Modules\Persons\Persons;
 use TeacherOS\Modules\SchoolYears\SchoolYears;
 use TeacherOS\Modules\SchoolYears\SchoolYearSpan;
 use TeacherOS\Modules\Students\StudentInput;
@@ -28,7 +30,7 @@ use TeacherOS\Shared\Exceptions\CodedException;
 use TeacherOS\Shared\Security\AccessAdministration;
 use TeacherOS\Shared\Security\RoleOverview;
 
-/** CLI-Orchestrierung; alle fachlichen Schreibzugriffe laufen durch die unveraenderten Domaenen-Services. */
+/** CLI-Orchestrierung; alle fachlichen Schreibzugriffe laufen durch die normalen Domaenen-Services. */
 final class TestDataGenerator
 {
     // Nur lesend, auch archivierte und ausgetretene Datensaetze zaehlen. Setup-Rollen und Audit sind kein Fachbestand.
@@ -38,7 +40,7 @@ final class TestDataGenerator
         'school_settings', 'module_entitlements',
     ];
 
-    /** @return array{classes:int,students:int,teachers:int,teaching_groups:int} */
+    /** @return array{classes:int,students:int,teachers:int,teaching_groups:int,guardians:int} */
     public function generate(TestDataOptions $options): array
     {
         TestDataGuard::assertEnabled();
@@ -66,7 +68,7 @@ final class TestDataGenerator
         }
     }
 
-    /** @return array{classes:int,students:int,teachers:int,teaching_groups:int} */
+    /** @return array{classes:int,students:int,teachers:int,teaching_groups:int,guardians:int} */
     private function create(TestDataPlan $plan, string $teacherRole): array
     {
         $actor = Actor::cli();
@@ -90,7 +92,7 @@ final class TestDataGenerator
         $groupMemberships = new TeachingGroupMemberships();
         $classLeaders = new Assignments(ClassLeaderKind::get());
         $teacherAssignments = new Assignments(TeacherAssignmentKind::get());
-        $counts = ['classes' => 0, 'students' => 0, 'teachers' => count($teacherIds), 'teaching_groups' => 0];
+        $counts = ['classes' => 0, 'students' => 0, 'teachers' => count($teacherIds), 'teaching_groups' => 0, 'guardians' => 0];
         foreach ($plan->classes as $classNumber => $classPlan) {
             $class = (new Classes())->create($actor, ClassInput::fromInput($year->id, 7, $classPlan['name']));
             $classLeaders->create($actor, $class->id, $teacherIds[$classNumber], null, null);
@@ -113,6 +115,11 @@ final class TestDataGenerator
                 }
                 $counts['teaching_groups']++;
             }
+        }
+        $persons = new Persons();
+        foreach ($plan->guardians as $guardian) {
+            $persons->create($actor, PersonName::fromInput($guardian['first_name'], $guardian['last_name']));
+            $counts['guardians']++;
         }
         return $counts;
     }
