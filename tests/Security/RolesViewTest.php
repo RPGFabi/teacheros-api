@@ -19,11 +19,32 @@ final class RolesViewTest extends TestCase
     private const OTHER = '22222222-2222-4222-8222-222222222222';
 
     private HttpTestApp $app;
+    /** @var list<string> */
+    private array $teacherPermissions;
 
     protected function setUp(): void
     {
         $this->app = HttpTestApp::boot();
         $this->app->resetAccounts();
+        // Die gemeinsame Test-DB kann durch vorherige Rollentests andere Rechte enthalten.
+        $this->teacherPermissions = $this->app->pdo()->query("SELECT p.`permission` FROM `permission_role_permissions` p JOIN `permission_roles` r ON r.`id` = p.`role_id` WHERE r.`role_key` = 'lehrkraft'")->fetchAll(\PDO::FETCH_COLUMN);
+        $this->setTeacherPermissions(['inventory.view', 'teaching.view']);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->setTeacherPermissions($this->teacherPermissions);
+    }
+
+    /** @param list<string> $permissions */
+    private function setTeacherPermissions(array $permissions): void
+    {
+        $pdo = $this->app->pdo();
+        $pdo->exec("DELETE p FROM `permission_role_permissions` p JOIN `permission_roles` r ON r.`id` = p.`role_id` WHERE r.`role_key` = 'lehrkraft'");
+        $insert = $pdo->prepare("INSERT INTO `permission_role_permissions` (`role_id`, `permission`) SELECT `id`, ? FROM `permission_roles` WHERE `role_key` = 'lehrkraft'");
+        foreach ($permissions as $permission) {
+            $insert->execute([$permission]);
+        }
     }
 
     private function call(string $uri, string $sub = self::ADMIN): array
@@ -125,12 +146,13 @@ final class RolesViewTest extends TestCase
         }
     }
 
-    public function testStandardrollenAusserSchuladminStartenOhneRechte(): void
+    public function testStandardrollenStartenNurMitDenVorgesehenenRechten(): void
     {
         $roles = $this->rolesByKey();
 
         foreach (['schueler', 'lehrkraft', 'erziehungsberechtigte', 'sekretariat', 'schulleitung'] as $key) {
-            $this->assertSame([], $roles[$key]['permissions'], $key);
+            $expected = $key === 'lehrkraft' ? ['inventory.view', 'teaching.view'] : [];
+            $this->assertSame($expected, $roles[$key]['permissions'], $key);
             $this->assertFalse($roles[$key]['all_permissions'], $key);
         }
     }
@@ -159,7 +181,7 @@ final class RolesViewTest extends TestCase
         $this->assertSame(1, $roles['schuladmin']['account_count']);
         $this->assertSame(1, $roles['lehrkraft']['account_count']);
         $this->assertSame(0, $roles['sekretariat']['account_count']);
-        $this->assertSame(['accounts.view'], $roles['lehrkraft']['permissions']);
+        $this->assertSame(['accounts.view', 'inventory.view', 'teaching.view'], $roles['lehrkraft']['permissions']);
     }
 
     public function testStandardrollenstehenInFesterReihenfolgeVorSelbstAngelegtenRollen(): void

@@ -44,7 +44,11 @@ final class Quantity
         if (is_int($value)) {
             $text = (string) $value;
         } elseif (is_float($value)) {
-            $text = rtrim(rtrim(sprintf('%.6F', $value), '0'), '.');
+            if (!is_finite($value)) {
+                throw $fail();
+            }
+            // Die JSON-Zahl ohne Rundung pruefen: Formatieren auf feste Stellen wuerde ungueltige Mengen veraendern.
+            $text = json_encode($value, JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR);
         } elseif (is_string($value)) {
             $text = str_replace(',', '.', trim($value));
         } else {
