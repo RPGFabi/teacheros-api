@@ -137,7 +137,7 @@ final class InventoryCopyImportTest extends BooksTestCase
     public function testEineIsbnAlsStrichcodeIstFuerJedeFormEinFehler(): void
     {
         $this->booksArea();
-        $csv = "Titel;Strichcode\nA;9783161484100\nB;978-3-16-148410-0\nC;0306406152\nD;0-8044-2957-X\nE;9791034337590\nF;9783161484101\n";
+        $csv = "Titel;Strichcode\nA;9783161484100\nB;978-3-16-148410-0\nC;0-306-40615-2\nD;0-8044-2957-X\nE;9791034337590\nF;9783161484101\n";
 
         $r = $this->import($csv);
 
@@ -145,6 +145,16 @@ final class InventoryCopyImportTest extends BooksTestCase
             ['isbn_not_copy_number', 'isbn_not_copy_number', 'isbn_not_copy_number', 'isbn_not_copy_number', 'isbn_not_copy_number', null],
             array_column($r['json']['lines'], 'code'),
         );
+    }
+
+    public function testEinTitelAusZiffernMitIsbnGehtAuchMitMehrerenExemplaren(): void
+    {
+        $this->booksArea();
+
+        $r = $this->import("Titel;ISBN;Strichcode\n1984;9783161484100;MB-1\n1984;9783161484100;MB-2\n");
+
+        $this->assertSame([null, null], array_column($r['json']['lines'], 'code'));
+        $this->assertSame(1, $r['json']['summary']['new_titles']);
     }
 
     // --- Dateiformate ---

@@ -151,7 +151,7 @@ final class CopyImports
         if (mb_strlen($barcode) > NumberAllocator::MAX_LENGTH) {
             return ['barcode_too_long', 'Der Strichcode hat mehr als ' . NumberAllocator::MAX_LENGTH . ' Zeichen.'];
         }
-        if (Isbn::isValid($barcode)) {
+        if (Isbn::isBarcode($barcode)) {
             return ['isbn_not_copy_number', 'Der Strichcode ist eine ISBN. Eine ISBN gehört in die Spalte „ISBN“ und ist keine Nummer eines Exemplars.'];
         }
         if ($row['isbn'] !== '' && $isbn === null) {
@@ -167,8 +167,9 @@ final class CopyImports
             if ($owner !== null && InventoryText::key($owner->title) !== $key) {
                 return ['isbn_taken', 'Diese ISBN gehört schon zu einem anderen Buchtitel.'];
             }
+            // Ein Titel aus Ziffern ("1984") wird als Arrayschluessel zur Zahl, deshalb der Vergleich als Text.
             foreach ($isbnOfFileTitle as $otherKey => $otherIsbn) {
-                if ($otherIsbn === $isbn && $otherKey !== $key) {
+                if ($otherIsbn === $isbn && (string) $otherKey !== $key) {
                     return ['isbn_taken', 'Diese ISBN gehört in der Datei schon zu einem anderen Buchtitel.'];
                 }
             }

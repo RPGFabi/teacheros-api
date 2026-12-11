@@ -83,7 +83,7 @@ final class NumberAllocator
         if ($length < 1 || $length > self::MAX_LENGTH) {
             throw new CodedException('invalid_request', 400, 'Bitte einen Strichcode mit 1 bis ' . self::MAX_LENGTH . ' Zeichen angeben.');
         }
-        if ($kind === Copies::KIND && Isbn::isValid($barcode)) {
+        if ($kind === Copies::KIND && Isbn::isBarcode($barcode)) {
             throw CopyBarcode::isbn(); // eine ISBN ist keine Nummer eines Exemplars (17.17 Nr. 6), auf jedem Weg
         }
         try {

@@ -322,13 +322,15 @@ final class InventoryCopiesTest extends BooksTestCase
         $this->booksArea();
         $title = $this->title('Mathe 7');
 
-        foreach (['978-3-16-148410-0', '9783161484100', '0306406152', '080442957X', '9791034337590'] as $isbn) {
+        foreach (['978-3-16-148410-0', '9783161484100', '0-306-40615-2', '080442957X', '9791034337590'] as $isbn) {
             $r = $this->post("/books/titles/{$title}/adopt", ['barcode' => $isbn], self::RESP);
             $this->assertSame([400, 'isbn_not_copy_number'], [$r['status'], $r['json']['code']], $isbn);
         }
         $this->assertSame(0, (int) $this->app->pdo()->query('SELECT COUNT(*) FROM `inventory_numbers`')->fetchColumn());
         // eine Ziffernfolge ohne gueltige ISBN-Pruefziffer ist ein gewoehnlicher fremder Strichcode
         $this->assertSame(201, $this->post("/books/titles/{$title}/adopt", ['barcode' => '9783161484101'], self::RESP)['status']);
+        // zehn reine Ziffern sind ein vorhandener Strichcode, auch wenn die Pruefziffer zufaellig zu einer ISBN-10 passt
+        $this->assertSame(201, $this->post("/books/titles/{$title}/adopt", ['barcode' => '0306406152'], self::RESP)['status']);
     }
 
     public function testStrichcodeEingabenWerdenGeprueft(): void

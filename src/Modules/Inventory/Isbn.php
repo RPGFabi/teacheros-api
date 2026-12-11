@@ -18,6 +18,16 @@ final class Isbn
     }
 
     /**
+     * Ist ein Strichcode eine ISBN? Zehn reine Ziffern zaehlen hier nicht: auf Buechern steht die ISBN als EAN-13 im Strichcode, und
+     * jeder elfte zehnstellige Strichcode einer Schule haette zufaellig eine gueltige ISBN-10-Pruefziffer. Vorhandene Strichcodes
+     * bleiben gueltig (17.17 Nr. 6).
+     */
+    public static function isBarcode(string $text): bool
+    {
+        return preg_match('/^\d{10}$/', $text) !== 1 && self::isValid($text);
+    }
+
+    /**
      * Die ISBN als ISBN-13 ohne Trennzeichen (eine ISBN-10 wird umgerechnet) oder null, wenn der Text keine gueltige ISBN ist.
      */
     public static function normalize(string $text): ?string
