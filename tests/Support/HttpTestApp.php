@@ -219,6 +219,7 @@ final class HttpTestApp
     /** Entfernt alle Schueler/innen (Testaufbau). */
     public function resetStudents(): void
     {
+        $this->resetLoans();
         $this->pdo()->exec('DELETE FROM `teaching_group_memberships`');
         $this->pdo()->exec('DELETE FROM `class_memberships`');
         $this->pdo()->exec('DELETE FROM `test_student_links`');
@@ -354,10 +355,18 @@ final class HttpTestApp
     /** Entfernt alles Inventar (Testaufbau) und setzt die Nummernreihe auf den Anfang zurueck: die erste Nummer ist danach 10000007. */
     public function resetInventory(): void
     {
+        $this->resetLoans();
         foreach (['inventory_damages', 'inventory_stock_entries', 'inventory_stocks', 'inventory_copy_batches', 'inventory_copies', 'inventory_book_titles', 'inventory_item_events', 'inventory_items', 'test_item_links', 'inventory_numbers', 'inventory_storage_locations', 'inventory_area_managers', 'inventory_area_selected', 'inventory_areas'] as $table) {
             $this->pdo()->exec("DELETE FROM `{$table}`");
         }
         $this->pdo()->exec('UPDATE `inventory_number_series` SET `next_sequence` = 1000000');
+    }
+
+    /** Entfernt alle Buchausleihen samt den Schaeden, die an ihnen haengen (Ticket #89): sie haengen per Fremdschluessel an Schueler/innen und Exemplaren. */
+    public function resetLoans(): void
+    {
+        $this->pdo()->exec('DELETE FROM `inventory_damages` WHERE `loan_id` IS NOT NULL');
+        $this->pdo()->exec('DELETE FROM `inventory_loans`');
     }
 
     /** Entfernt alle Modulfreigaben (Testaufbau): danach ist nur `core` aktiv. */

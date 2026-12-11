@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace TeacherOS\Modules\Inventory;
 
 /**
- * Ein Schaden (Ticket #87, GLOSSARY.md: Maengelmeldung): ein eigener Eintrag zu einem Einzelstueck, spaeter zu einem Exemplar
- * ({@see self::$subjectKind}), mit Text, Tag der Meldung und meldendem Konto. Repariert ist er, sobald `repairedOn` gesetzt ist;
- * er bleibt dokumentiert. `loanId` haengt einen Schaden an die Ausleihe, in der er entstand (Ticket #89).
+ * Ein Schaden (Ticket #87, GLOSSARY.md: Maengelmeldung): ein eigener Eintrag zu einem Einzelstueck (auch ein Exemplar ist eins,
+ * {@see self::$subjectKind} ist immer `item`), mit Text, Tag der Meldung und meldendem Konto. Repariert ist er, sobald `repairedOn` gesetzt ist;
+ * er bleibt dokumentiert. `loanId` haengt einen Schaden an die Ausleihe, in der er entstand (Ticket #89), `studentId` ist deren Schueler/in; beides sieht nur,
+ * wer die Ausleihe sehen darf ({@see LoanAccess}).
  */
 final class Damage
 {
@@ -26,6 +27,7 @@ final class Damage
         public readonly ?string $repairedBy,
         public readonly ?string $subjectNumber = null,
         public readonly ?string $subjectName = null,
+        public readonly ?string $studentId = null,
     ) {
     }
 

@@ -19,6 +19,7 @@ final class InventoryServices
     public readonly NumberAllocator $numbers;
     public readonly StockJournal $journal;
     public readonly ItemLinkGuards $itemLinkGuards;
+    public readonly ItemDiscardGuards $itemDiscardGuards;
     public readonly NumberResolvers $numberResolvers;
     public readonly Areas $areas;
     public readonly StorageLocations $locations;
@@ -29,6 +30,8 @@ final class InventoryServices
     public readonly Withdrawals $withdrawals;
     public readonly DamageJournal $damageJournal;
     public readonly Damages $damages;
+    // --- Stufe 4 (Ticket #89)
+    public readonly LoanAccess $loanAccess;
 
     public function __construct(ExtensionPoints $points, public readonly Clock $clock = new SystemClock())
     {
@@ -36,15 +39,18 @@ final class InventoryServices
         $this->numbers = new NumberAllocator();
         $this->journal = new StockJournal();
         $this->itemLinkGuards = $points->get(ItemLinkGuards::class);
+        $this->itemDiscardGuards = $points->get(ItemDiscardGuards::class);
         $this->numberResolvers = $points->get(NumberResolvers::class);
         $this->areas = new Areas(access: $this->access);
         $this->locations = new StorageLocations(access: $this->access);
-        $this->items = new Items(access: $this->access, locations: $this->locations, numbers: $this->numbers, linkGuards: $this->itemLinkGuards, clock: $clock);
+        $this->items = new Items(access: $this->access, locations: $this->locations, numbers: $this->numbers, linkGuards: $this->itemLinkGuards, discardGuards: $this->itemDiscardGuards, clock: $clock);
         $this->stocks = new Stocks(access: $this->access, locations: $this->locations, journal: $this->journal, clock: $clock);
         $this->lookup = new NumberLookup($this->numberResolvers);
         // --- Stufe 2 (Ticket #87)
         $this->withdrawals = new Withdrawals(access: $this->access, journal: $this->journal, stocks: $this->stocks, clock: $clock);
         $this->damageJournal = new DamageJournal();
         $this->damages = new Damages(access: $this->access, journal: $this->damageJournal, clock: $clock);
+        // --- Stufe 4 (Ticket #89)
+        $this->loanAccess = new LoanAccess(access: $this->access, clock: $clock);
     }
 }

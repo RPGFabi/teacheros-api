@@ -45,6 +45,7 @@ final class Copies implements NumberResolver
         private readonly NumberAllocator $numbers = new NumberAllocator(),
         private readonly AuditLog $audit = new AuditLog(),
         private readonly Clock $clock = new SystemClock(),
+        private readonly CopyLoans $loans = new CopyLoans(),
     ) {
     }
 
@@ -56,7 +57,7 @@ final class Copies implements NumberResolver
     public function resolve(string $accountId, string $ownerId): ?array
     {
         $row = $this->repository->find($ownerId);
-        return $row !== null && $this->access->can($accountId, InventoryAccessPolicy::VIEW, $row['area_id']) ? $this->present([$row], true)[0] : null;
+        return $row !== null && $this->access->can($accountId, InventoryAccessPolicy::VIEW, $row['area_id']) ? $this->present([$row], true, $accountId)[0] : null;
     }
 
     /**
@@ -73,7 +74,7 @@ final class Copies implements NumberResolver
         }
         $areaId = $this->bookAreas->visibleId($accountId);
         return [
-            'copies' => $areaId === null ? [] : $this->present($this->repository->page($areaId, $titleId, $page->terms, $status, $page->perPage, $page->offset())),
+            'copies' => $areaId === null ? [] : $this->present($this->repository->page($areaId, $titleId, $page->terms, $status, $page->perPage, $page->offset()), false, $accountId),
             'page' => $page->page,
             'per_page' => $page->perPage,
             'total' => $areaId === null ? 0 : $this->repository->count($areaId, $titleId, $page->terms, $status),
@@ -92,7 +93,7 @@ final class Copies implements NumberResolver
         if ($row === null || !$this->access->can($accountId, InventoryAccessPolicy::VIEW, $row['area_id'])) {
             throw new CodedException('copy_not_found', 404, 'Das Exemplar gibt es nicht.');
         }
-        return $this->present([$row], true)[0];
+        return $this->present([$row], true, $accountId)[0];
     }
 
     /**
@@ -181,18 +182,20 @@ final class Copies implements NumberResolver
             $this->audit->record(Actor::account($accountId), AuditLog::INVENTORY_COPY_ADOPTED, 'inventory_item', $itemId, ['area_id' => $title->areaId, 'title_id' => $title->id, 'number' => $number, 'origin' => 'scanned']);
         });
         $row = $this->repository->find($already ? $existing : $itemId);
-        return ['copy' => $this->present([$row], true)[0], 'already_adopted' => $already];
+        return ['copy' => $this->present([$row], true, $accountId)[0], 'already_adopted' => $already];
     }
 
     /**
      * Die Antwortform: Einzelstueck-Felder (Kennung, Nummer, Name, Beschreibung, Lagerort, Status, Austragen) plus Buchtitel, Bereich
-     * und Herkunft; mit $withHistory auch die Historie.
+     * und Herkunft; mit $withHistory auch die Historie. Mit `$accountId` kommt, nur wenn das Konto Ausleihen sehen darf (Ticket #89,
+     * {@see CopyLoans}), `loan` (die offene Ausleihe oder null) und mit der Historie `loans` dazu; sonst fehlen beide Schluessel.
      *
      * @param list<array<string,mixed>> $rows
      * @return list<array<string,mixed>>
      */
-    public function present(array $rows, bool $withHistory = false): array
+    public function present(array $rows, bool $withHistory = false, ?string $accountId = null): array
     {
+        $current = $accountId === null ? null : $this->loans->current($accountId, array_map(static fn (array $r): string => $r['id'], $rows));
         $areas = [];
         foreach ($this->areas->all() as $area) {
             $areas[$area->id] = $area->ref();
@@ -210,6 +213,8 @@ final class Copies implements NumberResolver
             'discard_reason' => $r['discard_reason'],
             'origin' => $r['origin'],
             ...($withHistory ? ['history' => $this->items->events($r['id'])] : []),
+            ...($current === null ? [] : ['loan' => $current[$r['id']] ?? null]),
+            ...($current === null || !$withHistory ? [] : ['loans' => $this->loans->history($accountId, $r['id']) ?? []]),
         ], $rows);
     }
 }

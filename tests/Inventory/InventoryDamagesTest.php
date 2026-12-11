@@ -252,19 +252,4 @@ final class InventoryDamagesTest extends InventoryTestCase
         $this->assertContains('inventory_damage.repaired', $actions);
         $this->assertStringNotContainsString('Mustermann', json_encode($log, JSON_THROW_ON_ERROR));
     }
-
-    /** Vorbereitung fuer #89: ein Schaden an einem Exemplar haengt an der Ausleihe, in der er entstand; der Dienst laeuft in der Transaktion des Aufrufers. */
-    public function testEinSchadenLaesstSichAnEineAusleiheHaengen(): void
-    {
-        $loan = '89898989-0000-4589-8589-000000000001';
-
-        $r = $this->app->request('POST', '/api/test/inventory-damage-for-loan', $this->headers(self::MANAGER), ['item_id' => $this->item['id'], 'loan_id' => $loan, 'description' => 'Seite eingerissen']);
-
-        $this->assertSame(201, $r['status'], $r['body']);
-        $damage = $this->get('/damages', self::TEACHER)['json']['damages'][0];
-        $this->assertSame($loan, $damage['loan_id']);
-        $this->assertSame('Seite eingerissen', $damage['description']);
-        $this->assertSame(['id' => self::MANAGER, 'login_name' => 'verwaltung'], $damage['reported_by']);
-        $this->assertContains('inventory_damage.reported', array_column($this->app->auditLog(), 'action'));
-    }
 }

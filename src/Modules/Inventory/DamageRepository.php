@@ -9,7 +9,7 @@ use Hoelzle\Core\Database\DB;
 /** Liest und schreibt `inventory_damages`. Regeln liegen nicht hier. */
 final class DamageRepository
 {
-    private const SELECT = 'SELECT d.`id`, d.`area_id`, d.`subject_kind`, d.`subject_id`, d.`loan_id`, d.`description`, d.`reported_on`, d.`reported_by`, d.`repaired_on`, d.`repaired_by`, i.`number` AS subject_number, i.`name` AS subject_name FROM `inventory_damages` d LEFT JOIN `inventory_items` i ON d.`subject_kind` = \'item\' AND i.`id` = d.`subject_id`';
+    private const SELECT = 'SELECT d.`id`, d.`area_id`, d.`subject_kind`, d.`subject_id`, d.`loan_id`, d.`description`, d.`reported_on`, d.`reported_by`, d.`repaired_on`, d.`repaired_by`, i.`number` AS subject_number, i.`name` AS subject_name, ln.`student_id` FROM `inventory_damages` d LEFT JOIN `inventory_items` i ON d.`subject_kind` = \'item\' AND i.`id` = d.`subject_id` LEFT JOIN `inventory_loans` ln ON ln.`id` = d.`loan_id`';
 
     public function find(string $id, LockMode $lock = LockMode::None): ?Damage
     {
@@ -25,20 +25,21 @@ final class DamageRepository
      *
      * @param list<string> $areaIds nur diese Bereiche (leer: nichts)
      * @param list<string> $terms
+     * @param list<string> $loanAreaIds die Bereiche, in denen das Konto Ausleihen sehen darf: Schaeden, die an einer Ausleihe haengen, erscheinen nur dort (Ticket #89)
      * @return list<Damage>
      */
-    public function page(array $areaIds, array $terms, ?string $status, ?string $itemId, int $limit, int $offset): array
+    public function page(array $areaIds, array $terms, ?string $status, ?string $itemId, int $limit, int $offset, array $loanAreaIds = []): array
     {
-        [$where, $params] = self::filter($areaIds, $terms, $status, $itemId);
+        [$where, $params] = self::filter($areaIds, $terms, $status, $itemId, $loanAreaIds);
         $stmt = DB::getInstance()->prepare(self::SELECT . " WHERE {$where} ORDER BY d.`reported_on` DESC, d.`created_at` DESC, d.`id` DESC LIMIT {$limit} OFFSET {$offset}");
         $stmt->execute($params);
         return array_map(self::damage(...), $stmt->fetchAll(\PDO::FETCH_ASSOC));
     }
 
-    /** @param list<string> $areaIds @param list<string> $terms */
-    public function count(array $areaIds, array $terms, ?string $status, ?string $itemId): int
+    /** @param list<string> $areaIds @param list<string> $terms @param list<string> $loanAreaIds */
+    public function count(array $areaIds, array $terms, ?string $status, ?string $itemId, array $loanAreaIds = []): int
     {
-        [$where, $params] = self::filter($areaIds, $terms, $status, $itemId);
+        [$where, $params] = self::filter($areaIds, $terms, $status, $itemId, $loanAreaIds);
         $stmt = DB::getInstance()->prepare('SELECT COUNT(*) FROM `inventory_damages` d LEFT JOIN `inventory_items` i ON d.`subject_kind` = \'item\' AND i.`id` = d.`subject_id` WHERE ' . $where);
         $stmt->execute($params);
         return (int) $stmt->fetchColumn();
@@ -54,6 +55,22 @@ final class DamageRepository
     {
         $stmt = DB::getInstance()->prepare(self::SELECT . ' WHERE d.`loan_id` = :loan ORDER BY d.`created_at`, d.`id`');
         $stmt->execute(['loan' => $loanId]);
+        return array_map(self::damage(...), $stmt->fetchAll(\PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Die Schaeden mehrerer Ausleihen, je Ausleihe die aeltesten zuerst. Ohne Pruefung des Zugriffs.
+     *
+     * @param list<string> $loanIds
+     * @return list<Damage>
+     */
+    public function forLoans(array $loanIds): array
+    {
+        if ($loanIds === []) {
+            return [];
+        }
+        $stmt = DB::getInstance()->prepare(self::SELECT . ' WHERE d.`loan_id` IN (' . implode(',', array_fill(0, count($loanIds), '?')) . ') ORDER BY d.`created_at`, d.`id`');
+        $stmt->execute($loanIds);
         return array_map(self::damage(...), $stmt->fetchAll(\PDO::FETCH_ASSOC));
     }
 
@@ -80,15 +97,23 @@ final class DamageRepository
     /**
      * @param list<string> $areaIds
      * @param list<string> $terms
+     * @param list<string> $loanAreaIds
      * @return array{0:string,1:list<mixed>}
      */
-    private static function filter(array $areaIds, array $terms, ?string $status, ?string $itemId): array
+    private static function filter(array $areaIds, array $terms, ?string $status, ?string $itemId, array $loanAreaIds): array
     {
         if ($areaIds === []) {
             return ['0 = 1', []];
         }
         $where = ['d.`area_id` IN (' . implode(',', array_fill(0, count($areaIds), '?')) . ')'];
         $params = $areaIds;
+        // Ein Schaden, der an einer Ausleihe haengt, kann die Schueler/in nennen: nur wer die Ausleihen des Bereichs sehen darf, sieht ihn.
+        if ($loanAreaIds === []) {
+            $where[] = 'd.`loan_id` IS NULL';
+        } else {
+            $where[] = '(d.`loan_id` IS NULL OR d.`area_id` IN (' . implode(',', array_fill(0, count($loanAreaIds), '?')) . '))';
+            array_push($params, ...$loanAreaIds);
+        }
         if ($status !== null) {
             $where[] = $status === 'repaired' ? 'd.`repaired_on` IS NOT NULL' : 'd.`repaired_on` IS NULL';
         }
@@ -106,6 +131,6 @@ final class DamageRepository
     /** @param array<string,mixed> $r */
     private static function damage(array $r): Damage
     {
-        return new Damage($r['id'], $r['area_id'], $r['subject_kind'], $r['subject_id'], $r['loan_id'], $r['description'], $r['reported_on'], $r['reported_by'], $r['repaired_on'], $r['repaired_by'], $r['subject_number'], $r['subject_name']);
+        return new Damage($r['id'], $r['area_id'], $r['subject_kind'], $r['subject_id'], $r['loan_id'], $r['description'], $r['reported_on'], $r['reported_by'], $r['repaired_on'], $r['repaired_by'], $r['subject_number'], $r['subject_name'], $r['student_id']);
     }
 }

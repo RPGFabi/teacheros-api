@@ -14,7 +14,8 @@ use TeacherOS\Shared\Extension\ExtensionPoints;
  * Anmeldung der Schueler/innen (Ticket #72) an einer Stelle: die Routen. Der eigene Erweiterungspunkt {@see StudentLinkGuards}
  * gehoert diesem Modul; es reicht dieselbe Instanz an den Dienst weiter, bei der sich die Mitgliedschafts-Module anmelden
  * (`$points->get(StudentLinkGuards::class)->register(...)`). Ebenso {@see StudentLeaveHandlers}: Dort melden die
- * Mitgliedschafts-Module an, was beim Austritt mit ihren Mitgliedschaften geschieht (Ticket #75).
+ * Mitgliedschafts-Module an, was beim Austritt mit ihren Mitgliedschaften geschieht (Ticket #75), und {@see StudentLeaveWarnings}:
+ * Dort melden Module Hinweise vor dem Austritt an, die ihn nie blockieren (Ticket #89).
  */
 final class StudentsModule implements ModuleRegistration
 {
@@ -27,7 +28,7 @@ final class StudentsModule implements ModuleRegistration
     public function controller(ExtensionPoints $points, Clock $clock = new SystemClock()): StudentsController
     {
         return new StudentsController(
-            new Students(linkGuards: $points->get(StudentLinkGuards::class), leaveHandlers: $points->get(StudentLeaveHandlers::class), clock: $clock),
+            new Students(linkGuards: $points->get(StudentLinkGuards::class), leaveHandlers: $points->get(StudentLeaveHandlers::class), clock: $clock, leaveWarnings: $points->get(StudentLeaveWarnings::class)),
             $clock,
         );
     }
