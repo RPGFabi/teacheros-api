@@ -32,4 +32,9 @@ final class TransactionsTest extends TestCase
     {
         $this->assertSame(['runs' => 1, 'result' => null, 'error' => 1062, 'in_transaction' => false], $this->scenario('other'));
     }
+
+    public function testVerschachteltNimmtNurDieInnereArbeitZurueck(): void
+    {
+        $this->assertSame(['runs' => 1, 'result' => 'nested_outer', 'error' => null, 'in_transaction' => false], $this->scenario('nested'));
+    }
 }

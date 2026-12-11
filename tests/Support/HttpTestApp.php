@@ -224,6 +224,7 @@ final class HttpTestApp
         $this->pdo()->exec('DELETE FROM `class_memberships`');
         $this->pdo()->exec('DELETE FROM `test_student_links`');
         $this->pdo()->exec('DELETE FROM `student_leaves`');
+        $this->pdo()->exec('DELETE FROM `student_imports`');
         $this->pdo()->exec('DELETE FROM `students`');
         $this->pdo()->exec('DELETE FROM `persons`');
     }

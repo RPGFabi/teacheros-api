@@ -27,9 +27,12 @@ final class StudentsModule implements ModuleRegistration
     /** Der Controller mit dem Dienst dieser Anwendung; auch fuer die Probe-Routen der Tests. */
     public function controller(ExtensionPoints $points, Clock $clock = new SystemClock()): StudentsController
     {
-        return new StudentsController(
-            new Students(linkGuards: $points->get(StudentLinkGuards::class), leaveHandlers: $points->get(StudentLeaveHandlers::class), clock: $clock, leaveWarnings: $points->get(StudentLeaveWarnings::class)),
-            $clock,
-        );
+        return new StudentsController($this->service($points, $clock), $clock);
+    }
+
+    /** Der Dienst mit den Erweiterungspunkten dieser Anwendung, auch fuer Module, die ihn benutzen (Schuelerimport, Ticket #21). */
+    public function service(ExtensionPoints $points, Clock $clock = new SystemClock()): Students
+    {
+        return new Students(linkGuards: $points->get(StudentLinkGuards::class), leaveHandlers: $points->get(StudentLeaveHandlers::class), clock: $clock, leaveWarnings: $points->get(StudentLeaveWarnings::class));
     }
 }

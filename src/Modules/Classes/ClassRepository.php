@@ -56,6 +56,19 @@ final class ClassRepository
         return array_map(self::row(...), $stmt->fetchAll(\PDO::FETCH_ASSOC));
     }
 
+    /**
+     * Alle Klassen eines Schuljahres (auch archivierte), in Kennungs-Reihenfolge fuer die laufende Transaktion gesperrt
+     * (Schuelerimport, Ticket #21).
+     *
+     * @return list<array{id:string,school_year_id:string,grade_level:int,name:string,archived:bool}>
+     */
+    public function lockInSchoolYear(string $schoolYearId): array
+    {
+        $stmt = DB::getInstance()->prepare('SELECT `id`, `school_year_id`, `grade_level`, `name`, `archived_at` FROM `classes` WHERE `school_year_id` = :year ORDER BY `id` FOR UPDATE');
+        $stmt->execute(['year' => $schoolYearId]);
+        return array_map(self::row(...), $stmt->fetchAll(\PDO::FETCH_ASSOC));
+    }
+
     /** @throws \PDOException bei doppelter Bezeichnung im Schuljahr (Fehler 1062) */
     public function insert(string $id, ClassInput $input): void
     {
