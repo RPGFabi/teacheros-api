@@ -45,7 +45,7 @@ final class CopyImports
     /**
      * @param mixed $file der Inhalt der Datei, base64-kodiert (damit der Zeichensatz erst hier erkannt wird)
      * @return array<string,mixed> `committed`, `encoding`, `delimiter`, `summary`, `lines`; bei Fehlern in der Datei mit `commit` ohne Uebernahme
-     * @throws CodedException `books_area_not_found` (404), `forbidden` (403), `invalid_request` (400), `import_file_too_large` (400), `import_header_invalid` (400), `number_taken` (409)
+     * @throws CodedException `books_area_not_found` (404), `forbidden` (403), `invalid_request` (400), `import_file_too_large` (400), `import_header_invalid` (400), `number_taken` (409), `import_has_errors` (409, mit `committed`, `summary` und `lines` der Pruefung als Details)
      */
     public function run(string $accountId, mixed $file, bool $commit): array
     {
@@ -73,7 +73,12 @@ final class CopyImports
             $this->apply($accountId, $areaId, $analysis);
             $committed = true;
         });
-        return $this->result($analysis, $csv, $committed);
+        $result = $this->result($analysis, $csv, $committed);
+        if (!$committed) {
+            // Die Zeilen der Pruefung gehen als Details der Ausnahme an den Client (zentraler Weg: ApiRouter), dieselben wie in der Vorschau.
+            throw new CodedException('import_has_errors', 409, 'In der Datei gibt es Fehler. Es wurde nichts übernommen.', $result);
+        }
+        return $result;
     }
 
     /**

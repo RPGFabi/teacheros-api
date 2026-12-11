@@ -15,8 +15,8 @@ use TeacherOS\Shared\Security\RequirePermission;
 
 /**
  * Endpunkt der CSV-Uebernahme (Ticket #88): `POST .../books/import` mit `file` (base64) und `commit` (Vorgabe false = Vorschau).
- * Vorschau 200, Uebernahme 201; hat eine Zeile einen Fehler, ist die Antwort auch bei `commit` 409 `import_has_errors` mit denselben
- * Zeilen wie die Vorschau und es wurde nichts uebernommen ({@see CopyImports}).
+ * Vorschau 200, Uebernahme 201; hat eine Zeile einen Fehler, wirft {@see CopyImports} auch bei `commit` 409 `import_has_errors` mit denselben
+ * Zeilen wie die Vorschau (als Fehlerdetails, die der zentrale Weg ausgibt) und es wurde nichts uebernommen.
  */
 final class CopyImportController implements InventoryRouteSection
 {
@@ -36,10 +36,6 @@ final class CopyImportController implements InventoryRouteSection
             throw new CodedException('invalid_request', 400, 'Bitte angeben, ob übernommen werden soll (commit: true oder false).');
         }
         $result = $this->imports->run(AuthenticationMiddleware::current()->account->publicUserId, $request->getBody('file'), $commit);
-        if ($commit && !$result['committed']) {
-            $response->json(['error' => 'In der Datei gibt es Fehler. Es wurde nichts übernommen.', 'code' => 'import_has_errors'] + $result, 409);
-            return;
-        }
         $response->json($result, $commit ? 201 : 200);
     }
 }

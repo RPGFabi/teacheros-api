@@ -235,7 +235,7 @@ final class AuditLog
     /** Ein Einzelstueck wurde bearbeitet (Ticket #86); Objekt: Kennung, Kontext: area_id, number. */
     public const INVENTORY_ITEM_UPDATED = 'inventory_item.updated';
 
-    /** Ein Einzelstueck wurde ausgetragen (Ticket #86); Objekt: Kennung, Kontext: area_id, number, day, reason. */
+    /** Ein Einzelstueck wurde ausgetragen (Ticket #86); Objekt: Kennung, Kontext: area_id, number, day. Der Grund (freier Text) steht nur in der Historie des Einzelstuecks. */
     public const INVENTORY_ITEM_DISCARDED = 'inventory_item.discarded';
 
     /** Ein ausgetragenes Einzelstueck wurde zurueckgeholt (Ticket #86); Objekt: Kennung, Kontext: area_id, number. */

@@ -29,9 +29,9 @@ final class InventoryModule implements ModuleRegistration
         $services->itemLinkGuards->register(new ItemDamageGuard());
         // Stufe 4 (Ticket #89): ein ausgeliehenes Exemplar wird nicht ausgetragen, eines mit Ausleihhistorie nicht geloescht, eine Schueler/in mit
         // Ausleihhistorie nicht geloescht; vor dem Austritt kommt ein Hinweis mit der Zahl offener Buecher.
-        $loanGuards = new LoanItemGuards();
-        $services->itemLinkGuards->register($loanGuards);
-        $services->itemDiscardGuards->register($loanGuards);
+        $loanGuard = new LoanItemGuard();
+        $services->itemLinkGuards->register($loanGuard);
+        $services->itemDiscardGuards->register($loanGuard);
         $points->get(StudentLinkGuards::class)->register(new LoanStudentLinkGuard());
         $points->get(StudentLeaveWarnings::class)->register(new OpenLoansLeaveWarning());
         InventoryRoutes::register($router, $services);

@@ -12,7 +12,7 @@ use TeacherOS\Shared\Exceptions\CodedException;
  * bleibt, solange das Exemplar besteht). Beide Fehler erreichen nur Konten, die das Exemplar pflegen duerfen, also die
  * Verantwortlichen, die die Ausleihen ohnehin sehen; der Text verraet deshalb nicht mehr, als sie wissen duerfen.
  */
-final class LoanItemGuards implements ItemLinkGuard, ItemDiscardGuard
+final class LoanItemGuard implements ItemLinkGuard, ItemDiscardGuard
 {
     public function __construct(private readonly LoanRepository $loans = new LoanRepository())
     {

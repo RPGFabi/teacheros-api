@@ -159,7 +159,7 @@ final class Items implements NumberResolver
             $this->discardGuards->assertDiscardable($id);
             $this->repository->setDiscarded($id, $day, $reason);
             $this->repository->addEvent($id, 'discarded', $day, $reason, $accountId);
-            $this->audit->record(Actor::account($accountId), AuditLog::INVENTORY_ITEM_DISCARDED, 'inventory_item', $id, ['area_id' => $item->areaId, 'number' => $item->number, 'day' => $day, 'reason' => $reason]);
+            $this->audit->record(Actor::account($accountId), AuditLog::INVENTORY_ITEM_DISCARDED, 'inventory_item', $id, ['area_id' => $item->areaId, 'number' => $item->number, 'day' => $day]);
         });
         return $this->get($accountId, $id);
     }

@@ -13,7 +13,7 @@ use TeacherOS\Shared\Exceptions\CodedException;
 use TeacherOS\Shared\Security\AccountRepository;
 
 /**
- * Schaeden an Einzelstuecken (Ticket #87, GLOSSARY.md: Maengelmeldung; Source of Truth 17.17 Nr. 5, 7): melden darf, wer den
+ * Schaeden an Einzelstuecken (Ticket #87, GLOSSARY.md: Schaden; Source of Truth 17.17 Nr. 5, 7): melden darf, wer den
  * Bereich sieht (auch ueber die Suche oder einen QR-Code), als repariert markieren nur die Verantwortlichen
  * ({@see InventoryAccessPolicy::MANAGE_CONTENT}). Jeder Schaden ist ein eigener Eintrag und bleibt nach der Reparatur
  * dokumentiert. Wer den Bereich nicht sehen darf, bekommt 404 wie bei einer unbekannten Kennung, auch in Liste, Suche und Anzahl.

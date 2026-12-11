@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TeacherOS\Tests\Inventory;
 
+use TeacherOS\Modules\Inventory\Loans;
+
 /**
  * Buchausgabe und Rueckgabe per Scan (Ticket #89, GLOSSARY.md: Buchausleihe; Source of Truth 17.17 Nr. 9) ueber HTTP:
  * POST /api/inventory/books/loans (ausgeben), .../loans/return (zuruecknehmen, nur die Nummer), .../loans/:id/lost (verloren).
@@ -484,6 +486,9 @@ final class InventoryLoansTest extends LoansTestCase
         $this->assertStringContainsString($this->anna, $json);
         $this->assertStringNotContainsString('Zander', $json);
         $this->assertStringNotContainsString('Albers', $json);
+        $this->assertStringNotContainsString(Loans::LOST_REASON, $json, 'auch der Verlustgrund steht nicht im Audit, nur in der Historie des Exemplars');
+        $discard = array_values(array_filter($log, static fn (array $e): bool => $e['action'] === 'inventory_item.discarded'))[0];
+        $this->assertArrayNotHasKey('reason', json_decode((string) $discard['context'], true, 512, JSON_THROW_ON_ERROR));
         $this->assertNotSame($a['id'], $b['id']);
     }
 }

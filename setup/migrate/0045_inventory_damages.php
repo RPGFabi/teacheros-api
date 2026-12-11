@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 use Hoelzle\Core\Database\DB;
 
-// Inventar, Stufe 2 (Ticket #87, GLOSSARY.md: Maengelmeldung, Source of Truth 17.17 Nr. 5, 7): Schaeden. Jeder Schaden ist ein eigener
+// Inventar, Stufe 2 (Ticket #87, GLOSSARY.md: Schaden, Source of Truth 17.17 Nr. 5, 7): Schaeden. Jeder Schaden ist ein eigener
 // Eintrag mit Text, Tag und meldendem Konto; "repariert" ist ein Zustand (`repaired_on` und `repaired_by`, beide oder keines), der den
 // Eintrag nie loescht. `subject_kind` und `subject_id` benennen, woran der Schaden entstand: in Stufe 2 ein Einzelstueck (`item`),
 // auch ein Exemplar (Stufe 3) ist ein Einzelstueck und traegt seinen Schaden als `item`. Der Verweis hat keinen Fremdschluessel, weil er auf je eine andere Tabelle zeigt; den Schutz vor

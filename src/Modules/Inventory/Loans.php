@@ -151,7 +151,7 @@ final class Loans
             $this->items->addEvent($item->id, 'discarded', $today, self::LOST_REASON, $accountId);
             $actor = Actor::account($accountId);
             $this->audit->record($actor, AuditLog::INVENTORY_LOAN_LOST, 'inventory_loan', $loan->id, ['area_id' => $item->areaId, 'item_id' => $item->id, 'student_id' => $loan->studentId]);
-            $this->audit->record($actor, AuditLog::INVENTORY_ITEM_DISCARDED, 'inventory_item', $item->id, ['area_id' => $item->areaId, 'number' => $item->number, 'day' => $today, 'reason' => self::LOST_REASON]);
+            $this->audit->record($actor, AuditLog::INVENTORY_ITEM_DISCARDED, 'inventory_item', $item->id, ['area_id' => $item->areaId, 'number' => $item->number, 'day' => $today]);
         });
         return ['loan' => $this->presented($found->id)];
     }

@@ -9,9 +9,10 @@ use TeacherOS\Shared\Clock\SystemClock;
 use TeacherOS\Shared\Extension\ExtensionPoints;
 
 /**
- * Die gemeinsamen Dienste des Inventars fuer alle Stufen (Ticket #86): genau eine Instanz je Anwendung, damit Bereichszugang,
- * Nummernvergabe und Buchungsjournal ueberall dieselben sind. Spaetere Stufen (Entnahme #87, Buecher #88) bauen ihre Abschnitte
- * aus diesen Diensten ({@see InventoryRoutes::sections()}) und aendern diese Klasse nicht.
+ * Die gemeinsamen Dienste des Inventars (Tickets #86 bis #89): genau eine Instanz je Anwendung, damit Bereichszugang, Nummernvergabe,
+ * Buchungsjournal, Schadensjournal und Ausleihsicht ueberall dieselben sind. Jede Stufe hat ihre geteilten Dienste hier eingetragen
+ * (Kommentarzeilen je Stufe); die Dienste, die nur ein Abschnitt braucht, bauen die Routen der Stufe aus diesen ({@see BookRoutes},
+ * {@see LoanRoutes}), die uebrigen Abschnitte {@see InventoryRoutes::sections()}.
  */
 final class InventoryServices
 {
