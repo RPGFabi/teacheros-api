@@ -10,7 +10,7 @@ use TeacherOS\Modules\Classes\ClassAttributes;
 use TeacherOS\Modules\Classes\ClassRepository;
 use TeacherOS\Modules\Students\Student;
 use TeacherOS\Modules\Students\StudentLeaveRules;
-use TeacherOS\Modules\Students\StudentName;
+use TeacherOS\Modules\Persons\PersonName;
 use TeacherOS\Modules\Students\StudentRepository;
 use TeacherOS\Shared\Assignments\AssignmentRepository;
 use TeacherOS\Shared\Assignments\Validity;
@@ -59,7 +59,7 @@ final class ImportPlanner
 
         $existing = [];
         foreach ($this->students->findMany($ids, $this->clock->today()) as $student) {
-            $existing[StudentName::fromInput($student->firstName, $student->lastName)->key()][] = $student;
+            $existing[PersonName::fromInput($student->firstName, $student->lastName)->key()][] = $student;
         }
         $planned = [];
         $earlier = [];

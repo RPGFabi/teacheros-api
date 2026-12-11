@@ -145,6 +145,11 @@ final class AuditLog
     /** Eine noch nie gueltige Zuordnung wurde geloescht (Ticket #67); Objekt: Kennung, Kontext wie beim Anlegen. */
     public const TEACHER_ASSIGNMENT_DELETED = 'teacher_assignment.deleted';
 
+    // --- Personen ---
+
+    /** Eine Person ohne Schülerschaft wurde angelegt, z. B. eine erziehungsberechtigte (Ticket #22); Objekt `person`: Kennung, ohne Kontext (kein Name). */
+    public const PERSON_CREATED = 'person.created';
+
     // --- Schüler/innen ---
 
     /** Eine Schüler/in wurde angelegt (Ticket #72); Objekt `student`: Kennung der Person, ohne Kontext (weder Name noch Geburtsdatum). */

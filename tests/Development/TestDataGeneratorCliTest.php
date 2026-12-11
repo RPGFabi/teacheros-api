@@ -52,7 +52,7 @@ final class TestDataGeneratorCliTest extends TestCase
         $result = $this->generate();
         $this->assertSame(0, $result['code'], $result['out'] . $result['err']);
         $this->assertStringContainsString('Seed 22', $result['out']);
-        $this->assertStringContainsString('Erziehungsberechtigte fehlen', $result['out']);
+        $this->assertStringContainsString('Erziehungsberechtigte sind Personen ohne Konto', $result['out']);
         $pdo = $this->app->pdo();
         $this->assertSame([[TestDataPlan::STARTS_ON, TestDataPlan::ENDS_ON]], $pdo->query('SELECT starts_on, ends_on FROM school_years')->fetchAll(\PDO::FETCH_NUM));
         $counts = $pdo->query('SELECT c.id, COUNT(m.id) AS members FROM classes c LEFT JOIN class_memberships m ON m.class_id = c.id GROUP BY c.id')->fetchAll(\PDO::FETCH_ASSOC);
@@ -68,10 +68,18 @@ final class TestDataGeneratorCliTest extends TestCase
         $students = (int) $pdo->query('SELECT COUNT(*) FROM students')->fetchColumn();
         $this->assertSame($students * 3, (int) $pdo->query('SELECT COUNT(*) FROM teaching_group_memberships')->fetchColumn());
 
+        // Erziehungsberechtigte: Personen ohne Schuelerschaft, je Schueler/in eine oder zwei mit demselben Nachnamen.
+        $guardians = $pdo->query('SELECT p.first_name, p.last_name FROM persons p LEFT JOIN students s ON s.person_id = p.id WHERE s.person_id IS NULL')->fetchAll(\PDO::FETCH_ASSOC);
+        $this->assertGreaterThanOrEqual($students, count($guardians));
+        $this->assertLessThanOrEqual($students * 2, count($guardians));
+        $studentNames = $pdo->query('SELECT p.last_name FROM persons p JOIN students s ON s.person_id = p.id')->fetchAll(\PDO::FETCH_COLUMN);
+        $this->assertEqualsCanonicalizing(array_unique($studentNames), array_unique(array_column($guardians, 'last_name')));
+        $this->assertStringContainsString(count($guardians) . ' Erziehungsberechtigte', $result['out']);
+
         // Die ueblichen Service-Audits belegen auch Rollenvergabe und saemtliche Zuordnungen.
         $expectedAudit = [
             'account.invited' => 3, 'role.assigned' => 3, 'school_year.created' => 1,
-            'class.created' => 2, 'subject.created' => 3, 'student.created' => $students,
+            'person.created' => count($guardians), 'class.created' => 2, 'subject.created' => 3, 'student.created' => $students,
             'class_membership.created' => $students, 'class_leader.created' => 2,
             'teaching_group.created' => 6, 'teacher_assignment.created' => 6,
             'teaching_group_membership.created' => $students * 3,

@@ -7,7 +7,7 @@ namespace TeacherOS\Tests\Students;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use TeacherOS\Modules\Students\StudentInput;
-use TeacherOS\Modules\Students\StudentName;
+use TeacherOS\Modules\Persons\PersonName;
 use TeacherOS\Shared\Clock\FixedClock;
 use TeacherOS\Shared\Exceptions\CodedException;
 
@@ -26,7 +26,7 @@ final class StudentInputTest extends TestCase
 
     public function testNamenWerdenUnicodeBewusstGetrimmt(): void
     {
-        $name = StudentName::fromInput("\u{00A0} Anna \t", "\u{3000}Müller\r\n");
+        $name = PersonName::fromInput("\u{00A0} Anna \t", "\u{3000}Müller\r\n");
 
         $this->assertSame('Anna', $name->firstName);
         $this->assertSame('Müller', $name->lastName);
@@ -37,7 +37,7 @@ final class StudentInputTest extends TestCase
         if (!class_exists(\Normalizer::class)) {
             $this->markTestSkipped('ext-intl fehlt');
         }
-        $name = StudentName::fromInput("Jo\u{0308}rg", "Mu\u{0308}ller");
+        $name = PersonName::fromInput("Jo\u{0308}rg", "Mu\u{0308}ller");
 
         $this->assertSame("J\u{00F6}rg", $name->firstName);
         $this->assertSame("M\u{00FC}ller", $name->lastName);
@@ -62,7 +62,7 @@ final class StudentInputTest extends TestCase
     public function testUngueltigeNamenSind400(mixed $first, mixed $last): void
     {
         try {
-            StudentName::fromInput($first, $last);
+            PersonName::fromInput($first, $last);
             $this->fail('invalid_request erwartet');
         } catch (CodedException $e) {
             $this->assertSame('invalid_request', $e->errorCode);
@@ -72,7 +72,7 @@ final class StudentInputTest extends TestCase
 
     public function testGrenzenSindEinschliesslich(): void
     {
-        $name = StudentName::fromInput(str_repeat('ä', 60), 'x');
+        $name = PersonName::fromInput(str_repeat('ä', 60), 'x');
 
         $this->assertSame(60, mb_strlen($name->firstName));
     }
@@ -116,16 +116,16 @@ final class StudentInputTest extends TestCase
 
     public function testDerNameSchluesselIgnoriertGrossUndKleinschreibung(): void
     {
-        $this->assertSame(StudentName::fromInput('ANNA', 'müller')->key(), StudentName::fromInput('Anna', 'Müller')->key());
-        $this->assertNotSame(StudentName::fromInput('Anna', 'Müller')->key(), StudentName::fromInput('Anna', 'Mueller')->key());
-        $this->assertNotSame(StudentName::fromInput('Anna Maria', 'Müller')->key(), StudentName::fromInput('Anna', 'Maria Müller')->key());
+        $this->assertSame(PersonName::fromInput('ANNA', 'müller')->key(), PersonName::fromInput('Anna', 'Müller')->key());
+        $this->assertNotSame(PersonName::fromInput('Anna', 'Müller')->key(), PersonName::fromInput('Anna', 'Mueller')->key());
+        $this->assertNotSame(PersonName::fromInput('Anna Maria', 'Müller')->key(), PersonName::fromInput('Anna', 'Maria Müller')->key());
     }
 
     public function testDerNameSchluesselWirdNieLaengerAlsDieSpalte(): void
     {
         // "İ" wird mit mb_strtolower zu zwei Zeichen ("i" + Kombinationspunkt); persons.name_key ist varchar(121).
-        $key = StudentName::fromInput(str_repeat('İ', StudentName::MAX_LENGTH), str_repeat('İ', StudentName::MAX_LENGTH))->key();
+        $key = PersonName::fromInput(str_repeat('İ', PersonName::MAX_LENGTH), str_repeat('İ', PersonName::MAX_LENGTH))->key();
 
-        $this->assertSame(2 * StudentName::MAX_LENGTH + 1, mb_strlen($key));
+        $this->assertSame(2 * PersonName::MAX_LENGTH + 1, mb_strlen($key));
     }
 }

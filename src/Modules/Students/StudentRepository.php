@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace TeacherOS\Modules\Students;
 
+use TeacherOS\Modules\Persons\PersonName;
+use TeacherOS\Modules\Persons\PersonRepository;
 use Hoelzle\Core\Database\DB;
 
 /** Liest und schreibt die Tabellen `persons` und `students`. Regeln (Eingabe, Dublettenhinweis, Verknuepfungen) liegen nicht hier. */
@@ -73,7 +75,7 @@ final class StudentRepository
      *
      * @return list<string>
      */
-    public function duplicatesOf(string $id, StudentName $name, string $birthDate): array
+    public function duplicatesOf(string $id, PersonName $name, string $birthDate): array
     {
         $stmt = DB::getInstance()->prepare(
             'SELECT p.`id` FROM `persons` p JOIN `students` s ON s.`person_id` = p.`id`
@@ -88,12 +90,12 @@ final class StudentRepository
      * Transaktion, wie {@see self::lock()} zuerst die Personen, dann die Schuelerschaften. Die Indexluecken sind mit gesperrt: Bis
      * zum Ende der Transaktion kommt auch keine gleichnamige Person hinzu (Schuelerimport, Ticket #21).
      *
-     * @param list<StudentName> $names
+     * @param list<PersonName> $names
      * @return list<string> ihre Kennungen
      */
     public function lockByNames(array $names): array
     {
-        $keys = array_values(array_unique(array_map(static fn (StudentName $n): string => $n->key(), $names)));
+        $keys = array_values(array_unique(array_map(static fn (PersonName $n): string => $n->key(), $names)));
         if ($keys === []) {
             return [];
         }
@@ -131,13 +133,11 @@ final class StudentRepository
     /** Legt Person und Schuelerschaft an; der Aufrufer sorgt fuer die Transaktion. */
     public function insert(string $id, StudentInput $input): void
     {
-        $pdo = DB::getInstance();
-        $pdo->prepare('INSERT INTO `persons` (`id`, `first_name`, `last_name`, `birth_date`, `name_key`) VALUES (:id, :first, :last, :birth, :key)')
-            ->execute(['id' => $id, 'first' => $input->name->firstName, 'last' => $input->name->lastName, 'birth' => $input->birthDate, 'key' => $input->name->key()]);
-        $pdo->prepare('INSERT INTO `students` (`person_id`) VALUES (:id)')->execute(['id' => $id]);
+        (new PersonRepository())->insert($id, $input->name, $input->birthDate);
+        DB::getInstance()->prepare('INSERT INTO `students` (`person_id`) VALUES (:id)')->execute(['id' => $id]);
     }
 
-    public function rename(string $id, StudentName $name): void
+    public function rename(string $id, PersonName $name): void
     {
         DB::getInstance()
             ->prepare('UPDATE `persons` SET `first_name` = :first, `last_name` = :last, `name_key` = :key WHERE `id` = :id')

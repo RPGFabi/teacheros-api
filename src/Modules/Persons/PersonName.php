@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace TeacherOS\Modules\Students;
+namespace TeacherOS\Modules\Persons;
 
 use TeacherOS\Shared\Exceptions\CodedException;
 use TeacherOS\Shared\Text\Text;
 
 /**
- * Vor- und Nachname einer Schueler/in (GLOSSARY.md: Person, Schueler/in), beim Anlegen wie beim Umbenennen gleich: je 1 bis
+ * Vor- und Nachname einer Person (GLOSSARY.md: Person), auch einer Schueler/in, beim Anlegen wie beim Umbenennen gleich: je 1 bis
  * 60 Zeichen nach dem Trimmen. Wie bei Klassenbezeichnungen ({@see \TeacherOS\Modules\Classes\ClassAttributes}) wird
  * Unicode-bewusst getrimmt und, mit ext-intl, nach NFC normalisiert. Namen muessen nicht eindeutig sein; der Schluessel
  * ({@see self::key()}) dient nur dem Dublettenhinweis.
  */
-final class StudentName
+final class PersonName
 {
     public const MAX_LENGTH = 60;
 
