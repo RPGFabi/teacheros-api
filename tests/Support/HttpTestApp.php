@@ -354,7 +354,7 @@ final class HttpTestApp
     /** Entfernt alles Inventar (Testaufbau) und setzt die Nummernreihe auf den Anfang zurueck: die erste Nummer ist danach 10000007. */
     public function resetInventory(): void
     {
-        foreach (['inventory_stock_entries', 'inventory_stocks', 'inventory_copy_batches', 'inventory_copies', 'inventory_book_titles', 'inventory_item_events', 'inventory_items', 'test_item_links', 'inventory_numbers', 'inventory_storage_locations', 'inventory_area_managers', 'inventory_area_selected', 'inventory_areas'] as $table) {
+        foreach (['inventory_damages', 'inventory_stock_entries', 'inventory_stocks', 'inventory_copy_batches', 'inventory_copies', 'inventory_book_titles', 'inventory_item_events', 'inventory_items', 'test_item_links', 'inventory_numbers', 'inventory_storage_locations', 'inventory_area_managers', 'inventory_area_selected', 'inventory_areas'] as $table) {
             $this->pdo()->exec("DELETE FROM `{$table}`");
         }
         $this->pdo()->exec('UPDATE `inventory_number_series` SET `next_sequence` = 1000000');
