@@ -151,3 +151,61 @@ _Avoid_: Laufzeit, Periode, Zeitraum
 **Archivierung**:
 Eine Klasse, ein Fach oder eine Fachgruppe, an der bereits etwas hängt, wird archiviert statt gelöscht: Sie bleibt mit ihrer Historie lesbar und ihre Bezeichnung bzw. ihr Kürzel belegt, ist aber für neue Zuordnungen nicht mehr wählbar. Sie lässt sich wiederherstellen. Nur was noch nirgends verknüpft ist, wird endgültig gelöscht.
 _Avoid_: Deaktivierung, Soft Delete, Ausblenden
+
+## Inventar
+
+**Inventar**:
+Das Arbeitsverzeichnis der Schule darüber, was sie an Dingen besitzt (Geräte, Sammlungen, Bücher, Verbrauchsmaterial, Chemikalien), wo es ist und wie viel davon noch da ist. Es ist kein Vermögensnachweis und kein Gefahrstoffverzeichnis; Bestellungen und Kosten gehören nicht dazu.
+_Avoid_: Anlagenbuchhaltung, Material (das sind Dateien und Links zum Unterricht), Lager
+
+**Inventarbereich**:
+Ein von der Schule frei benannter Teil des Inventars mit eigenen Verantwortlichen (z. B. „Chemie“, „Bücherverwaltung“, „Verbrauchsmaterial“). Alles im Inventar gehört zu genau einem Inventarbereich.
+_Avoid_: Fachschaft, Fachgruppe, Sammlung, Kategorie
+
+**Bereichsverantwortliche/r**:
+Ein Konto, das einen Inventarbereich pflegt. Ein Inventarbereich kann mehrere haben, und ein Konto kann für mehrere Inventarbereiche verantwortlich sein.
+_Avoid_: Sammlungsleitung, Inventaradmin, Verwalter/in
+
+**Einzelstück**:
+Ein Ding im Inventar, das für sich geführt wird, mit eigener Nummer und eigenen Schäden (z. B. ein Beamer, ein Mikroskop).
+_Avoid_: Gerät, Artikel, Objekt
+
+**Bestand**:
+Ein Vorrat gleicher Dinge oder eines Stoffs, der als Menge in einer frei gewählten Einheit geführt wird (z. B. „Calciumchlorid, 38 g“, „Thermit, 2 Beutel“), auf Wunsch mit einem Mindestbestand, unter dem er als zur Neige gehend gilt.
+_Avoid_: Vorrat, Lagermenge, Artikel
+
+**Bücherverwaltung**:
+Der eine Inventarbereich, dessen Bücher als Exemplare geführt und an Schüler/innen ausgeliehen werden. Bücher, die zu einem anderen Inventarbereich gehören (z. B. Formelsammlungen der Physik), sind dort ein gewöhnlicher Bestand ohne Ausleihe.
+_Avoid_: Bibliothek, Bücherei, Lernmittelverwaltung
+
+**Schaden**:
+Eine einzelne, mit Text und Datum festgehaltene Beschädigung eines Einzelstücks; bei einem Exemplar gehört sie zu der Buchausleihe, in der sie entstand, oder bestand schon bei der Ausgabe. Ein Schaden bleibt dokumentiert, auch wenn er repariert ist.
+_Avoid_: Defekt, Zustand, Mangel (siehe Mängelmeldung)
+
+**Austragen**:
+Die Festlegung, dass ein Einzelstück oder eine Menge eines Bestands nicht mehr zum Inventar gehört, mit Datum und Grund (z. B. defekt, verloren, abgegeben). Ein ausgetragenes Einzelstück bleibt mit seiner Historie auffindbar, seine Nummer wird nie neu vergeben, und es lässt sich zurückholen, wenn es wieder auftaucht.
+_Avoid_: Löschen, Archivierung, Aussonderung, Abschreibung
+
+**Entnahme**:
+Die Buchung, dass jemand eine Menge aus einem Bestand genommen hat.
+_Avoid_: Verbrauch, Abgang, Ausleihe
+
+**Lagerort**:
+Ein von der Schule benannter Platz, an dem Dinge des Inventars liegen (z. B. „Schrank 5“).
+_Avoid_: Raum, Standort
+
+**Buchtitel**:
+Ein Schulbuch als Werk (z. B. „Mathe 7“), zu dem die Schule beliebig viele Exemplare besitzt.
+_Avoid_: Buch (mehrdeutig), Lernmittel
+
+**Exemplar**:
+Ein einzelnes, körperlich vorhandenes Buch eines Buchtitels; ein Einzelstück, dessen Nummer als Strichcode auf dem Buch steht.
+_Avoid_: Buch (mehrdeutig), Kopie
+
+**Buchausleihe**:
+Die Festlegung, dass eine Schüler/in ein Exemplar hat, von der Ausgabe bis zur Rückgabe. Ein Exemplar ist zu jeder Zeit höchstens an eine Schüler/in ausgeliehen. Sie endet nur durch Rückgabe oder Verlust, nie von selbst durch Schuljahresende, Klassenwechsel oder Austritt. Wer ein Exemplar hatte, bleibt nachvollziehbar, solange es das Exemplar gibt, wie beim Namenseintrag im Buch.
+_Avoid_: Leihe, Zuordnung, Reservierung
+
+**Mängelmeldung**:
+Der Hinweis einer Schüler/in oder ihrer Eltern auf einen Mangel, den ein ausgeliehenes Exemplar schon bei der Ausgabe hatte. Sie ist nur innerhalb einer Frist ab der Ausgabe möglich, deren Länge die Schule festlegt. Die Schule legt auch fest, ob eine Mängelmeldung sofort gilt oder erst bestätigt werden muss.
+_Avoid_: Schadensmeldung, Reklamation

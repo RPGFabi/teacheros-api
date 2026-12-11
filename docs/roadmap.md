@@ -31,3 +31,11 @@
 - Lehrer-/Raum-/Ausfallplanung
 - Vertretungsplanung
 - Veröffentlichungs- und Freigabeprozesse
+
+## P5 – Inventar (optionales Modul, außerhalb des V1-Kerns)
+- Inventarbereiche, Lagerorte, Einzelstücke und Bestände
+- Entnahme, QR-Codes, Mindestbestand und Schäden
+- Buchtitel, Exemplare, Etiketten und CSV-Übernahme
+- Buchausgabe und Rückgabe per Scan
+- Einsicht für SuS und Eltern, Ausgabe-Info und Mängelmeldung
+- danach: eigenes Modul für den Einkauf

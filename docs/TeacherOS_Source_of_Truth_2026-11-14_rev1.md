@@ -1,6 +1,6 @@
 # TeacherOS – Produktkonzept und Implementierungsspezifikation
 
-**Stand:** 14.11.2026, **Revision 1** (Abschnitt 17.16) – konsolidierte Source of Truth nach 231 Grundsatzentscheidungen (Frage 232 bewusst vertagt)  
+**Stand:** 14.11.2026, **Revision 1** (Abschnitt 17.16) – konsolidierte Source of Truth nach 231 Grundsatzentscheidungen (Frage 232 bewusst vertagt); ergänzt am 11.12.2026 durch **Revision 2** (Abschnitt 17.17, Modul Inventar)  
 **Interner Projektname:** `TeacherOS` (vorerst beibehalten; kein finaler Außenauftritt)  
 **Öffentliche Marke/Domain:** **offen**; bevorzugt eigenständiger Produktname mit `.de`-Domain  
 **Status:** Verbindliche Produkt- und Architektur-Baseline für die Entwicklung; **kein** geprüftes Datenschutzkonzept, keine rechtliche Freigabe und keine Betriebsgarantie  
@@ -402,6 +402,7 @@ Die App bleibt **eine Codebasis** mit fachlich gekapselten Modulen. **Kein** `te
 | `finance` | Zahlungslisten, SEPA-QR, manueller Status | `core`; optionale Verbindung zu `forms` | P3 |
 | `planner` | Kontingent, Deputate, Jahresstundenplan | `core`, Planungsstammdaten, Solver | P4 |
 | `substitute` | Ausplanungen, faire Vertretung, Prioritäts- und Freigaberegeln | `core`, gültiger Stundenplan aus `planner` **oder** freigegebenem Import | P4 |
+| `inventory` | Inventar, Bücherverwaltung (17.17) | `core`; `connect` nur für Push-Benachrichtigungen | P5 |
 
 **Fachliche Modulabhängigkeiten sind keine starren Paketbündel:** Wo sinnvoll, akzeptieren Module minimale Datenverträge statt fremde Vollmodule (z. B. `substitute` mit extern importiertem Stundenplan). Abhängigkeiten deklarieren, vor Aktivierung prüfen und bei Deaktivierung Warnungen/Blocker ausgeben.
 
@@ -1870,6 +1871,23 @@ Diese Revision hat Vorrang vor 17.1–17.15, soweit sie diese konkretisiert, und
 7. **SPÄTER – ASV-BW-Import (bewusst zurückgestellt):** Rechercheergebnis 14.11.2026: Für ASV-BW existiert keine öffentlich dokumentierte Import-/Export-Schnittstellenspezifikation (die XML/XSD-Schnittstelle betrifft nur ASV Bayern). Marktüblich liefert der Drittanbieter eine eigene **`.exf`-Exportformatdatei**, die die Schule über die ASV-BW-Exportformatbibliothek importiert; die ASV erzeugt daraus CSV/Excel mit festgelegten Feldern und Reihenfolge. TeacherOS folgt diesem Muster: eigenes, versioniertes Importprofil plus mitgelieferte `.exf`-Datei. **Vor Umsetzung von der Schule zu beschaffen:** verfügbare Felder der Exportformatbibliothek (insbesondere stabile Schüler-ID), ggf. bestehende `.exf`-Datei eines anderen Anbieters, kleiner anonymisierter Beispielexport, Erlaubnis zum Test der eigenen `.exf`-Datei. Bis dahin Stammdaten über einfachen CSV-Import (P0) mit synthetischen Daten.
 8. **VERBINDLICH – Testbetrieb bis zur Freigabe:** Entwicklung und Tests (auch im realen Unterricht) ausschließlich mit synthetischen Daten aus einem Testdaten-Generator (realistische Klassen mit 25–30 SuS, Eltern, Noten, Stundenplan). Echte Schüler-/Personaldaten erst nach Freigabe gemäß 17.13 (in BW u. a. VwV „Datenschutz an öffentlichen Schulen“: Genehmigung der Schulleitung, Eintrag im Verzeichnis von Verarbeitungstätigkeiten, TOMs, Einbindung des Datenschutzbeauftragten, ggf. Auftragsverarbeitungsvertrag). Freigabeunterlagen werden parallel zur Entwicklung vorbereitet; Freigabe so formulieren, dass Updates ohne Änderung von Zweck, Datenarten oder Hosting keine Neugenehmigung auslösen (mit Datenschutzbeauftragtem abstimmen).
 
+### 17.17 Revision 2 – Modul Inventar (11.12.2026)
+
+Diese Revision ergänzt ein neues Modul. Sie ändert den V1-Kern (17.2) nicht. Begriffe: `GLOSSARY.md`, Abschnitt „Inventar“. Klärung: Ticket #52.
+
+1. **VERBINDLICH – Einordnung:** Das Inventar ist ein **optionales Modul** mit der Kennung `inventory` und eigener Modulfreigabe. Es hängt nur von `core` ab und gehört **nicht** zum V1-Kern. Geplant ist es als Phase **P5**, direkt nach P4; es darf vorgezogen werden.
+2. **VERBINDLICH – Zweck und Grenzen:** Arbeitswerkzeug der Schule: was ist da, wo, wie viel, was geht zur Neige. **Nicht** enthalten sind Vermögensnachweis und Abschreibung, Bestellungen und Kosten, Ausleihe oder Reservierung von Geräten sowie das Gefahrstoffverzeichnis nach § 6 Abs. 12 GefStoffV. Chemikalien sind gewöhnliche Bestände mit Name, Menge und Einheit; das gesetzliche Verzeichnis führt die Schule weiterhin an anderer Stelle.
+3. **VERBINDLICH – Inventarbereiche:** Alles im Inventar gehört zu genau einem Inventarbereich. Der Admin legt Inventarbereiche an und stellt je Bereich ein: die Bereichsverantwortlichen, wer den Bereich sieht und wer entnehmen darf, jeweils „alle Lehrkräfte“ (Vorgabe), „ausgewählte Konten“ oder „nur Verantwortliche“. Bereichsverantwortliche pflegen nur ihre eigenen Bereiche.
+4. **VERBINDLICH – Einzelstück und Bestand:** Dinge werden als Einzelstück (eigene Nummer, eigene Schäden) oder als Bestand (Menge, frei gewählte Einheit, optionaler Mindestbestand) geführt. Lagerorte sind eine eigene Liste des Moduls; eine spätere Verknüpfung mit Räumen bleibt möglich.
+5. **VERBINDLICH – Entnahme:** Berechtigte Lehrkräfte buchen Entnahmen selbst; festgehalten werden Menge, Datum und Konto. Verantwortliche buchen Zugänge und korrigieren nach dem Zählen. Bestände unter ihrem Mindestbestand erscheinen in einer Liste. Ein QR-Code am Fach oder Behälter ist nur eine Abkürzung: Er enthält eine Kennung und gewährt kein Recht; die Entnahme geht auch über die Suche.
+6. **VERBINDLICH – Nummern:** Eine Nummernreihe für alle Einzelstücke und Exemplare einer Schulinstanz, jede Nummer wird nur einmal vergeben. Vorhandene Strichcodes auf Büchern bleiben gültig. Eine ISBN ist keine Nummer eines Exemplars.
+7. **VERBINDLICH – Schäden und Austragen:** Jeder Schaden ist ein eigener Eintrag mit Text und Datum; er lässt sich als repariert markieren und bleibt dokumentiert. Wer einen Bereich sieht, darf Schäden melden; austragen dürfen nur Bereichsverantwortliche, mit Datum und Grund. Ausgetragenes bleibt auffindbar und lässt sich zurückholen. Bei Beständen gibt es keine Schäden, nur das Austragen einer Menge. Endgültig gelöscht wird nur, was nie benutzt wurde.
+8. **VERBINDLICH – Bücherverwaltung:** Genau ein Inventarbereich führt Buchtitel mit einzelnen Exemplaren und leiht sie an Schüler/innen aus. Bücher anderer Bereiche (Fachschaften) sind gewöhnlicher Bestand ohne Ausleihe. Mindestablauf der Ausgabe: Schüler/in wählen, mehrere Exemplare nacheinander scannen; zur Rückgabe genügt der Scan des Exemplars, mit Handscanner oder Kamera. Viele Exemplare eines Buchtitels lassen sich auf einmal anlegen, mit Etikettenbogen; vorhandene kommen per CSV oder Scan hinein, laufende Ausleihen werden nicht übernommen.
+9. **VERBINDLICH – Buchausleihe:** Sie endet nur durch Rückgabe oder Verlust. Ein Austritt mit offenen Büchern warnt, blockiert aber nicht. Schäden hängen an Exemplar und Schüler/in. Wer welches Buch hat, sehen die Verantwortlichen der Bücherverwaltung und die Klassenleitung für ihre Klasse.
+10. **VERBINDLICH – SuS und Eltern:** Sie sehen die Nummern der eigenen Bücher bzw. der Bücher ihres Kindes und können innerhalb einer Frist ab der Ausgabe Mängel melden. Die Schule stellt ein: ob Mängelmeldungen möglich sind, die Dauer der Frist (Vorgabe 14 Tage), ob Fotos erlaubt sind und ob eine Bestätigung nötig ist (Vorgabe: gilt sofort). Über eine Ausgabe informiert eine gebündelte Push-Benachrichtigung, sofern verfügbar; andernfalls informiert die Schule selbst.
+11. **OFFEN – Datenschutzprüfung:** Wer ein Exemplar hatte, bleibt so lange nachvollziehbar, wie es das Exemplar gibt, entsprechend dem Namenseintrag im Buch. Zulässigkeit und Dauer sind vor dem Echtbetrieb mit dem Datenschutzbeauftragten zu klären (17.13).
+12. **SPÄTER – Einkauf:** Beschaffung, Bestellungen und Kostentöpfe werden ein eigenes Modul mit eigener Klärung. Es darf auf das Inventar zugreifen; das Inventar kennt den Einkauf nicht.
+
 ---
 
 ## 18. Bewusst nicht vertiefte Punkte und Grenzen der Spezifikation
@@ -1901,6 +1919,7 @@ Dieser Abschnitt ist **kein Backlog vermeintlich vergessener Grundsatzfragen**. 
 - Dediziertes **Notfall- und Alarmierungsmodul** inklusive Sicherheitsliste, verlässlicher organisatorischer Freigabe und sicherem Betrieb.
 - Zusätzliche **Bundesländer**, berufliche Schulen und SBBZ sowie optional schulformspezifische Standardprofile.
 - Weitergehende externe **Integrationen, SSO/Passkeys** und weitere Schulsoftware-Schnittstellen.
+- Optionales Modul **Inventar** (P5, 17.17) und danach ein eigenes Modul **Einkauf**.
 
 ### 18.4 Wenige bewusst markierte Prüf- und Auslegungspunkte
 
