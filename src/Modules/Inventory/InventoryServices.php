@@ -25,6 +25,10 @@ final class InventoryServices
     public readonly Items $items;
     public readonly Stocks $stocks;
     public readonly NumberLookup $lookup;
+    // --- Stufe 2 (Ticket #87)
+    public readonly Withdrawals $withdrawals;
+    public readonly DamageJournal $damageJournal;
+    public readonly Damages $damages;
 
     public function __construct(ExtensionPoints $points, public readonly Clock $clock = new SystemClock())
     {
@@ -38,5 +42,9 @@ final class InventoryServices
         $this->items = new Items(access: $this->access, locations: $this->locations, numbers: $this->numbers, linkGuards: $this->itemLinkGuards, clock: $clock);
         $this->stocks = new Stocks(access: $this->access, locations: $this->locations, journal: $this->journal, clock: $clock);
         $this->lookup = new NumberLookup($this->numberResolvers);
+        // --- Stufe 2 (Ticket #87)
+        $this->withdrawals = new Withdrawals(access: $this->access, journal: $this->journal, stocks: $this->stocks, clock: $clock);
+        $this->damageJournal = new DamageJournal();
+        $this->damages = new Damages(access: $this->access, journal: $this->damageJournal, clock: $clock);
     }
 }

@@ -24,6 +24,7 @@ final class InventoryModule implements ModuleRegistration
         // Die eigenen Anmeldungen genau einmal je Anwendung: Einzelstuecke sind per Nummer aufloesbar, und wer je ausgetragen wurde, wird nicht geloescht.
         $services->numberResolvers->register($services->items);
         $services->itemLinkGuards->register(new ItemHistoryGuard());
+        $services->itemLinkGuards->register(new ItemDamageGuard());
         InventoryRoutes::register($router, $services);
     }
 
