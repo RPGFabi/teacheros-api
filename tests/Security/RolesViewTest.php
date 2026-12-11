@@ -24,6 +24,11 @@ final class RolesViewTest extends TestCase
     {
         $this->app = HttpTestApp::boot();
         $this->app->resetAccounts();
+        // Die Vorgabe aus Migration 0030 gilt auch nach Tests, die Standardrollen neu aufgebaut haben.
+        $this->app->pdo()->exec("DELETE p FROM permission_role_permissions p JOIN permission_roles r ON r.id = p.role_id
+            WHERE r.role_key = 'lehrkraft'");
+        $this->app->pdo()->exec("INSERT INTO permission_role_permissions (role_id, permission)
+            SELECT id, 'teaching.view' FROM permission_roles WHERE role_key = 'lehrkraft'");
     }
 
     private function call(string $uri, string $sub = self::ADMIN): array
@@ -53,7 +58,7 @@ final class RolesViewTest extends TestCase
         $this->assertSame(200, $r['status']);
         $byKey = array_column($r['json']['permissions'], null, 'key');
         $this->assertEqualsCanonicalizing(
-            ['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view'],
+            ['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view', 'operations.view'],
             array_keys($byKey),
         );
         $this->assertSame(['key' => 'roles.manage', 'name' => 'Rollen verwalten', 'group' => 'Rollen und Rechte'], $byKey['roles.manage']);
@@ -125,12 +130,12 @@ final class RolesViewTest extends TestCase
         }
     }
 
-    public function testStandardrollenAusserSchuladminStartenOhneRechte(): void
+    public function testStandardrollenStartenNurMitDenVorgesehenenRechten(): void
     {
         $roles = $this->rolesByKey();
 
         foreach (['schueler', 'lehrkraft', 'erziehungsberechtigte', 'sekretariat', 'schulleitung'] as $key) {
-            $this->assertSame([], $roles[$key]['permissions'], $key);
+            $this->assertSame($key === 'lehrkraft' ? ['teaching.view'] : [], $roles[$key]['permissions'], $key);
             $this->assertFalse($roles[$key]['all_permissions'], $key);
         }
     }
@@ -141,7 +146,7 @@ final class RolesViewTest extends TestCase
 
         $this->assertTrue($roles['schuladmin']['all_permissions']);
         $this->assertEqualsCanonicalizing(
-            ['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view'],
+            ['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view', 'operations.view'],
             $roles['schuladmin']['permissions'],
         );
         $this->assertStringNotContainsString('"*"', $this->call('/api/roles')['body']);
@@ -159,7 +164,7 @@ final class RolesViewTest extends TestCase
         $this->assertSame(1, $roles['schuladmin']['account_count']);
         $this->assertSame(1, $roles['lehrkraft']['account_count']);
         $this->assertSame(0, $roles['sekretariat']['account_count']);
-        $this->assertSame(['accounts.view'], $roles['lehrkraft']['permissions']);
+        $this->assertEqualsCanonicalizing(['accounts.view', 'teaching.view'], $roles['lehrkraft']['permissions']);
     }
 
     public function testStandardrollenstehenInFesterReihenfolgeVorSelbstAngelegtenRollen(): void

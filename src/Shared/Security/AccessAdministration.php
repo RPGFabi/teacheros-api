@@ -157,9 +157,9 @@ final class AccessAdministration
      *                        `account_not_active`, `account_not_inactive`, `last_admin`, `sync_not_pending` (409); Ablehnungen des
      *                        Anmeldedienstes (z. B. 409 `self_deleted`, `email_unconfirmed`) und 502 `auth_unavailable` beim Reaktivieren und Abgleich
      */
-    public function performAccountAction(Actor $actor, AccountAction $action, string $targetId, AuthServiceClient $authService = new AuthServiceClient()): void
+    public function performAccountAction(Actor $actor, AccountAction $action, string $targetId, AuthServiceClient $authService = new AuthServiceClient(), ?string $onlyOperation = null): void
     {
-        $this->accountActions->perform($actor, $action, $targetId, $authService);
+        $this->accountActions->perform($actor, $action, $targetId, $authService, $onlyOperation);
     }
 
     public function deactivateAccount(Actor $actor, string $targetId, AuthServiceClient $authService = new AuthServiceClient()): void

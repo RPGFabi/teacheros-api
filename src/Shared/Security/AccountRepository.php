@@ -168,7 +168,7 @@ final class AccountRepository
     public function addOpenCall(string $publicUserId, string $operation): void
     {
         DB::getInstance()->prepare(
-            'INSERT INTO `account_open_calls` (`account_id`, `operation`) VALUES (:id, :operation) ON DUPLICATE KEY UPDATE `rejection_code` = NULL'
+            'INSERT INTO `account_open_calls` (`account_id`, `operation`) VALUES (:id, :operation) ON DUPLICATE KEY UPDATE `rejection_code` = NULL, attempts = 0, first_failed_at = NULL, last_attempt_at = NULL, next_attempt_at = NULL, paused = 0'
         )->execute(['id' => $publicUserId, 'operation' => $operation]);
     }
 
