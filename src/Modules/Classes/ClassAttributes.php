@@ -44,6 +44,12 @@ final class ClassAttributes
     /** Schluessel der Eindeutigkeit je Schuljahr: die Bezeichnung ohne Ruecksicht auf Gross-/Kleinschreibung. */
     public function nameKey(): string
     {
-        return Text::normalized(mb_strtolower($this->name));
+        return self::keyOf($this->name);
+    }
+
+    /** Derselbe Schluessel zu einer (schon getrimmten) Bezeichnung, z. B. aus einer Importdatei. */
+    public static function keyOf(string $name): string
+    {
+        return Text::normalized(mb_strtolower($name));
     }
 }

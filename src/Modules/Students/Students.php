@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TeacherOS\Modules\Students;
 
+use TeacherOS\Modules\Persons\PersonName;
 use TeacherOS\Shared\Audit\Actor;
 use TeacherOS\Shared\Audit\AuditLog;
 use TeacherOS\Shared\Clock\Clock;
@@ -147,7 +148,7 @@ final class Students
         if ($student->birthDate === null) {
             return [];
         }
-        return $this->repository->duplicatesOf($student->id, StudentName::fromInput($student->firstName, $student->lastName), $student->birthDate);
+        return $this->repository->duplicatesOf($student->id, PersonName::fromInput($student->firstName, $student->lastName), $student->birthDate);
     }
 
     /** Legt Person und Schuelerschaft an; beides und der Audit-Eintrag `student.created` laufen in einer Transaktion. */
@@ -171,10 +172,28 @@ final class Students
     {
         Transactions::run(function () use ($id, $firstName, $lastName, $actor): void {
             $this->repository->lock($id) ?? self::notFound();
-            $this->repository->rename($id, StudentName::fromInput($firstName, $lastName));
+            $this->repository->rename($id, PersonName::fromInput($firstName, $lastName));
             $this->audit->record($actor, AuditLog::STUDENT_RENAMED, 'student', $id);
         });
         return $this->get($id);
+    }
+
+    /**
+     * Traegt ein fehlendes Geburtsdatum nach (Schuelerimport, Ticket #21: Die Verwaltung hat die Zeile dieser Schueler/in
+     * zugeordnet). Ein vorhandenes Geburtsdatum wird nie ueberschrieben.
+     *
+     * @throws CodedException `student_not_found` (404), `student_birth_date_known` (409)
+     */
+    public function addBirthDate(Actor $actor, string $id, string $birthDate): void
+    {
+        Transactions::run(function () use ($actor, $id, $birthDate): void {
+            $student = $this->repository->lock($id) ?? self::notFound();
+            if ($student->birthDate !== null) {
+                throw new CodedException('student_birth_date_known', 409, 'Das Geburtsdatum der Schüler/in ist schon bekannt und wird nicht überschrieben.');
+            }
+            $this->repository->setBirthDate($id, $birthDate);
+            $this->audit->record($actor, AuditLog::STUDENT_BIRTH_DATE_ADDED, 'student', $id);
+        });
     }
 
     /**

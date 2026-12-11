@@ -40,10 +40,16 @@ final class ClassMembershipsModule implements ModuleRegistration
     /** Der Controller mit dem Dienst dieser Anwendung; auch fuer die Probe-Routen der Tests, dort mit fester Uhr. */
     public function controller(ExtensionPoints $points, Clock $clock = new SystemClock()): ClassMembershipsController
     {
-        return new ClassMembershipsController(new ClassMemberships(
+        return new ClassMembershipsController($this->service($points, $clock));
+    }
+
+    /** Der Dienst mit den Erweiterungspunkten dieser Anwendung, auch fuer Module, die ihn benutzen (Schuelerimport, Ticket #21). */
+    public function service(ExtensionPoints $points, Clock $clock = new SystemClock()): ClassMemberships
+    {
+        return new ClassMemberships(
             rules: new AssignmentRules($clock),
             activity: new StudentActivity($clock),
             changeGuards: $points->get(ClassMembershipChangeGuards::class),
-        ));
+        );
     }
 }
