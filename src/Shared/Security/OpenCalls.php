@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace TeacherOS\Shared\Security;
 
 use Hoelzle\Core\Database\DB;
+use TeacherOS\Shared\Outbox\OutboxClock;
+use TeacherOS\Shared\Outbox\OutboxRepository;
 use TeacherOS\Shared\AuthService\AuthServiceClient;
 use TeacherOS\Shared\AuthService\AuthServiceUnavailableException;
 use TeacherOS\Shared\Exceptions\CodedException;
@@ -14,7 +16,7 @@ use TeacherOS\Shared\Exceptions\CodedException;
  * #12/#16, Tickets #42, #47). Eine lokale Wirkung (heute die Sperre, `disable-login`) ist schon festgeschrieben und
  * hat ihren Aufruf als offen markiert ({@see AccountRepository::addOpenCall()}, in derselben Transaktion); erst der
  * erfolgreiche Aufruf nimmt ihn aus der Menge. Die lokale Wirkung wird nie rueckgaengig gemacht. Ein Wiederholen schreibt
- * keinen Audit-Eintrag; ein automatisches Wiederholen (Outbox) ist Ticket #39.
+ * keinen Audit-Eintrag; automatisches Wiederholen respektiert die persistierte Planung der Outbox (#39).
  *
  * Jeder Aufruf traegt seinen eigenen Ablehnungscode: lehnt der Dienst fachlich ab (4xx mit Code), bleibt der Aufruf offen
  * und der Code steht dabei; Nichterreichbarkeit setzt keinen Code. {@see self::resync()} holt alle offenen Aufrufe in
@@ -36,6 +38,8 @@ final class OpenCalls
         private readonly AuthServiceClient $authService = new AuthServiceClient(),
         private readonly AccountRepository $accounts = new AccountRepository(),
         ?array $handlers = null,
+        private readonly OutboxClock $clock = new OutboxClock(),
+        private readonly OutboxRepository $retry = new OutboxRepository(),
     ) {
         $this->handlers = $handlers ?? self::standardHandlers();
     }
@@ -110,12 +114,12 @@ final class OpenCalls
      *
      * @return CodedException|null der Fehler des ersten gescheiterten Aufrufs ({@see AuthServiceUnavailableException}: nicht erreichbar,
      *                             sonst die fachliche Ablehnung mit Status und Code); null, wenn nichts scheiterte. Die Aufrufe bleiben
-     *                             offen; ein Verwalter wiederholt den Abgleich (oder Ticket #39 automatisch).
+     *                             offen; ein Verwalter wiederholt den Abgleich (oder die Outbox automatisch).
      */
-    public function attempt(string $accountId): ?CodedException
+    public function attempt(string $accountId, bool $force = false, ?string $onlyOperation = null): ?CodedException
     {
         try {
-            $this->run($accountId);
+            $this->run($accountId, force: $force, onlyOperation: $onlyOperation);
             return null;
         } catch (CodedException $e) {
             return $e;
@@ -129,13 +133,13 @@ final class OpenCalls
      * @throws CodedException `account_not_found` (404), `sync_not_pending` (409: nichts abzugleichen), `auth_unavailable` (502)
      *                        oder die fachliche Ablehnung des Anmeldedienstes mit dessen Status und Code
      */
-    public function resync(string $accountId): void
+    public function resync(string $accountId, ?string $onlyOperation = null): void
     {
-        $this->run($accountId);
+        $this->run($accountId, force: true, onlyOperation: $onlyOperation);
     }
 
     /** @param bool $tokenBlockingOnly nur die {@see TokenBlockingCall}s nachholen und danach die Sitzungsgrenze setzen ({@see self::releaseTokens()}) */
-    private function run(string $accountId, bool $tokenBlockingOnly = false): void
+    private function run(string $accountId, bool $tokenBlockingOnly = false, bool $force = false, ?string $onlyOperation = null): void
     {
         $pdo = DB::getInstance();
         if ($pdo->inTransaction()) {
@@ -151,9 +155,9 @@ final class OpenCalls
             }
             $open = array_values(array_filter(
                 $this->ordered($account->lockState->openCalls),
-                static fn (OpenCall $call) => isset($handlers[$call->operation]) && (!$tokenBlockingOnly || $handlers[$call->operation] instanceof TokenBlockingCall),
+                static fn (OpenCall $call) => isset($handlers[$call->operation]) && ($onlyOperation === null || $call->operation === $onlyOperation) && (!$tokenBlockingOnly || $handlers[$call->operation] instanceof TokenBlockingCall),
             ));
-            $blocking = count(array_filter($open, static fn (OpenCall $call) => !$handlers[$call->operation]->isObsolete($account)));
+            $blocking = count(array_filter($open, static fn (OpenCall $call) => $handlers[$call->operation] instanceof TokenBlockingCall && !$handlers[$call->operation]->isObsolete($account)));
             $released = 0;
 
             $attempted = false;
@@ -163,20 +167,27 @@ final class OpenCalls
                     $this->accounts->removeOpenCall($accountId, $call->operation);
                     continue;
                 }
+                if (!$force && !$this->retry->due($accountId, $call->operation, $this->clock->now())) {
+                    continue;
+                }
                 $attempted = true;
                 try {
                     $handler->execute($account, $this->authService);
                     $this->accounts->removeOpenCall($accountId, $call->operation);
-                    $released++;
+                    if ($handler instanceof TokenBlockingCall) {
+                        $released++;
+                    }
                 } catch (AuthServiceUnavailableException $e) {
+                    $this->retry->failed($accountId, $call->operation, $this->clock->now(), null);
                     $failure ??= $e;
                     break;
                 } catch (CodedException $e) {
                     $this->accounts->rejectOpenCall($accountId, $call->operation, $e->errorCode);
+                    $this->retry->failed($accountId, $call->operation, $this->clock->now(), $e->errorCode);
                     $failure ??= $e;
                 }
             }
-            if ($tokenBlockingOnly && $blocking > 0 && $released === $blocking) {
+            if ($blocking > 0 && $released === $blocking) {
                 $this->accounts->revokeSessions($accountId);
             }
             if (!$attempted && $failure === null) {
@@ -187,6 +198,7 @@ final class OpenCalls
             $pdo->rollBack();
             throw $e;
         }
+        $this->retry->clearIfResolved();
         if ($failure !== null) {
             throw $failure;
         }

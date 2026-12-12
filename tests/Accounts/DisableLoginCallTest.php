@@ -36,6 +36,13 @@ final class DisableLoginCallTest extends TestCase
     protected function tearDown(): void
     {
         $this->stub->stop();
+        // Die Legacy-Migrationstests bauen absichtlich das alte Tabellenschema auf.
+        // Danach den aktuellen Expand-Schritt fuer die uebrigen Tests wiederherstellen.
+        $columns = $this->app->pdo()->query("SELECT COUNT(*) FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'account_open_calls' AND COLUMN_NAME = 'attempts'")->fetchColumn();
+        if ((int) $columns === 0) {
+            $this->app->rerunMigrations('0032_auth_outbox.php');
+        }
     }
 
     private function as(string $sub, string $method, string $uri): array

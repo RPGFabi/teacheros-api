@@ -71,6 +71,8 @@ final class SessionRevocationTest extends TestCase
     private function meAfterBoundary(string $sub = self::TARGET): array
     {
         $this->app->ageSessionBoundary($sub);
+        // Der simulierte spaetere Request liegt auch nach der persistierten Wiederholungsfrist (#39).
+        $this->app->pdo()->prepare('UPDATE account_open_calls SET next_attempt_at = NOW() WHERE account_id = ?')->execute([$sub]);
         return $this->as($sub, 'GET', '/api/me', ['iat' => time() - 5]);
     }
 
@@ -246,6 +248,7 @@ final class SessionRevocationTest extends TestCase
         $this->scriptUnavailable();
         $this->revoke();
         $this->stub->script('revoke-sessions', ['status' => 400, 'body' => ['error' => 'x', 'code' => 'invalid_request_body']]);
+        $this->app->pdo()->prepare('UPDATE account_open_calls SET next_attempt_at = NOW() WHERE account_id = ?')->execute([self::TARGET]);
 
         $r = $this->meWithNewToken();
 
@@ -258,9 +261,13 @@ final class SessionRevocationTest extends TestCase
         $this->stub->script('revoke-sessions', ['status' => 400, 'body' => ['error' => 'x', 'code' => 'invalid_request_body']]);
         $this->revoke();
 
-        $this->assertSame(401, $this->meAfterBoundary()['status'], 'das Nachholen gelingt, das Token ist dennoch widerrufen');
+        $this->assertSame(401, $this->meAfterBoundary()['status'], 'ein Token hebt eine fachliche Pausierung nicht auf');
+        $this->assertSame(['revoke_sessions' => 'invalid_request_body'], $this->app->openCalls(self::TARGET));
+        $this->assertCount(1, $this->stub->revokeSessionsCalls());
+        $retry = $this->as(self::ADMIN, 'POST', '/api/accounts/' . self::TARGET . '/resync-login');
+        $this->assertSame(200, $retry['status']);
         $this->assertSame([], $this->app->openCalls(self::TARGET));
-        $this->assertSame(200, $this->meWithNewToken()['status'], 'der neue Login gelingt');
+        $this->assertSame(200, $this->meWithNewToken()['status'], 'nach ausdruecklichem Nachholen gelingt der neue Login');
     }
 
     // ---- Abgleich wiederholen und Bausteine fuer #49 und #50 -------------------------------------

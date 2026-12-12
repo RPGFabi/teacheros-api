@@ -27,8 +27,13 @@ final class MfaRequirement
     public static function recomputeFor(array $publicUserIds): void
     {
         // Die Markierung steht zuerst und vergleicht mit dem alten Wert (auch mit SIMULTANEOUS_ASSIGNMENT richtig).
+        $reset = '';
+        foreach (['attempts' => '0', 'first_failed_at' => 'NULL', 'last_attempt_at' => 'NULL',
+            'next_attempt_at' => 'NULL', 'paused' => '0', 'rejection_code' => 'NULL'] as $field => $value) {
+            $reset .= 'mfa_sync_' . $field . ' = IF(mfa_required <> ' . self::REQUIRED . ', ' . $value . ', mfa_sync_' . $field . '), ';
+        }
         $stmt = DB::getInstance()->prepare(
-            'UPDATE `accounts` SET
+            'UPDATE `accounts` SET ' . $reset . '
                 `mfa_sync_pending` = IF(`mfa_required` <> ' . self::REQUIRED . ', 1, `mfa_sync_pending`),
                 `mfa_required` = ' . self::REQUIRED . '
             WHERE `public_user_id` = :id'
