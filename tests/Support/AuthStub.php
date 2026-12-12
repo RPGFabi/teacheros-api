@@ -32,7 +32,7 @@ final class AuthStub
         $this->process = $process;
     }
 
-    public static function start(): self
+    public static function start(bool $developmentAccounts = false): self
     {
         $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $err);
         if ($socket === false) {
@@ -43,6 +43,10 @@ final class AuthStub
 
         $state = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'teacheros_auth_stub_' . bin2hex(random_bytes(4)) . '.json';
         $env = array_merge(getenv(), ['AUTH_STUB_STATE' => $state, 'AUTH_STUB_SECRET' => self::SECRET]);
+        if ($developmentAccounts) {
+            $env = array_merge($env, ['AUTH_STUB_DEVELOPMENT' => 'true', 'AUTH_STUB_SIGNING_KEY' => TestTokens::privateKeyPath(),
+                'AUTH_STUB_ISSUER' => TestTokens::ISSUER, 'AUTH_STUB_AUDIENCE' => TestTokens::AUDIENCE]);
+        }
         $null = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
         $process = proc_open(
             [PHP_BINARY, '-S', "127.0.0.1:$port", '-t', __DIR__ . '/AuthStub', __DIR__ . '/AuthStub/router.php'],

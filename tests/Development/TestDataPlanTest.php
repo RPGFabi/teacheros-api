@@ -19,37 +19,51 @@ final class TestDataPlanTest extends TestCase
         $this->assertNotEquals($first, TestDataPlan::fromSeed(23));
     }
 
-    public function testJedeKlasseHat25Bis30ErkennbarFiktivePersonen(): void
+    public function testZweiJahreMitAllenStufenVersetzungUndNeueintritt(): void
     {
         foreach ([0, 1, 22, 2026, 2147483647] as $seed) {
             $plan = TestDataPlan::fromSeed($seed);
-            $this->assertCount(2, $plan->classes);
-            $names = [];
+            $this->assertCount(24, $plan->classes);
+            $byYear = [];
+            $leaderIds = [];
             foreach ($plan->classes as $class) {
-                $this->assertStringContainsString('Fiktiv', $class['name']);
-                $this->assertGreaterThanOrEqual(25, count($class['students']));
+                $this->assertGreaterThanOrEqual(20, count($class['students']));
                 $this->assertLessThanOrEqual(30, count($class['students']));
-                foreach ($class['students'] as $student) {
-                    $this->assertStringStartsWith('Fiktiv-', $student['first_name']);
-                    $this->assertStringStartsWith('Muster-', $student['last_name']);
-                    $this->assertSame($student['birth_date'], (new \DateTimeImmutable($student['birth_date']))->format('Y-m-d'));
-                    $names[] = $student['first_name'];
+                $this->assertGreaterThanOrEqual(1, count($class['leaders']));
+                $this->assertLessThanOrEqual(2, count($class['leaders']));
+                array_push($leaderIds, ...$class['leaders']);
+                $byYear[$class['year']][$class['name']] = $class;
+            }
+            $this->assertCount(12, $byYear[0]);
+            $this->assertCount(12, $byYear[1]);
+            $this->assertCount(count($leaderIds), array_unique($leaderIds));
+            foreach (range(5, 9) as $grade) {
+                foreach (['a', 'b'] as $letter) {
+                    $this->assertSame($byYear[0]["$grade$letter Fiktiv"]['students'], $byYear[1][($grade + 1) . "$letter Fiktiv"]['students']);
                 }
             }
-            $this->assertSame($names, array_values(array_unique($names)));
-            $guardians = array_column($plan->guardians, 'first_name');
-            $this->assertGreaterThanOrEqual(count($names), count($guardians));
-            $this->assertLessThanOrEqual(2 * count($names), count($guardians));
-            foreach ($guardians as $guardian) {
-                $this->assertStringStartsWith('Fiktiv-Eltern-', $guardian);
+            foreach ($plan->students as $student) {
+                $this->assertStringStartsWith('Fiktiv-', $student['first_name']);
+                $this->assertStringStartsWith('Muster-', $student['last_name']);
+                $this->assertSame($student['birth_date'], (new \DateTimeImmutable($student['birth_date']))->format('Y-m-d'));
+                $this->assertContains($student['elective'], ['F', 'AES', 'T']);
             }
-            $this->assertSame($guardians, array_values(array_unique($guardians)));
-            $this->assertCount(3, $plan->teachers);
+            $this->assertCount(count($plan->students), array_unique(array_column($plan->students, 'first_name')));
+            $parents = array_count_values(array_column($plan->guardians, 'student'));
+            $this->assertCount(count($plan->students), $parents);
+            foreach ($parents as $count) {
+                $this->assertContains($count, [1, 2]);
+            }
+            $this->assertCount(40, $plan->teachers);
             foreach ($plan->teachers as $login) {
                 $this->assertStringStartsWith('fiktiv.lehrkraft.', $login);
                 $this->assertStringNotContainsString('@', $login);
             }
         }
+        $this->assertNotContains('F', TestDataPlan::subjectsForGrade(5));
+        $this->assertContains('F', TestDataPlan::subjectsForGrade(6));
+        $this->assertContains('PH', TestDataPlan::subjectsForGrade(7));
+        $this->assertContains('CH', TestDataPlan::subjectsForGrade(8));
     }
 
     public function testSeedNullUndBeideCliSchreibweisenWerdenUnterstuetzt(): void

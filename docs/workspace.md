@@ -706,7 +706,7 @@ ADR 0002 B3 und G2. Ein Konto mit `accounts.mfa_required` (ODER über das Merkma
 
 ## Testdaten-Generator (Ticket #22)
 
-CLI: php bin/generate-test-data.php --seed=22 [--reset]. Nur mit TEST_DATA_GENERATOR_ENABLED=true in einer Entwicklungs-/Testinstanz. Erzeugt ein festes Schuljahr mit zwei Klassen zu je 25–30 synthetischen Schüler/innen, deren Erziehungsberechtigten als Personen (ohne Konto und ohne Zuordnung zum Kind, die kommt mit P3), drei eingeladenen Lehrkräften, Klassenleitungen, Fächern und Fachgruppen samt Mitgliedschaften. Einladungen ohne E-Mail lösen keinen Mailversand aus. Vorhandene Daten führen immer zum Abbruch; für neue Testdaten eine frische, migrierte Datenbank verwenden. Aufruf, Exit-Codes und Tests: [Testdaten-Generator](test-data-generator.md).
+CLI: `php bin/generate-test-data.php --seed=22`; beim Deploy `php setup/run.php --mode=seed`. Nur auf einer zuvor geleerten und frisch migrierten Entwicklungs-/Testdatenbank mit `TEST_DATA_GENERATOR_ENABLED=true` und konfiguriertem `TEST_DATA_PASSWORD`. Erzeugt zwei Schuljahre, je zwei Klassen der Stufen 5–10 mit 20–30 SuS, Eltern, Versetzung/Abgang, 40 aktive Lehrkräfte, Klassenleitungen, Fach- und Wahlpflichtgruppen, Schulleitung, Sekretariat, Schuladmin sowie Inventar und Buchausleihen. Kein Mailversand und kein automatisches Leeren vorhandener Daten. Aufruf, Voraussetzungen, States und Tests: [Testdaten-Generator](test-data-generator.md).
 
 ## Inventar 1: Bereiche, Lagerorte, Einzelstücke und Bestände (Ticket #86)
 
