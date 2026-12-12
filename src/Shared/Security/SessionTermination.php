@@ -65,7 +65,7 @@ final class SessionTermination
         $openCalls = new OpenCalls($this->authService, $this->accounts);
         $failure = null;
         for ($attempt = 0; $attempt < max(1, $attempts); $attempt++) {
-            $failure = $openCalls->attempt($accountId);
+            $failure = $openCalls->attempt($accountId, force: true, onlyOperation: $operation);
             if ($this->accounts->findByPublicUserId($accountId)?->openCall($operation) === null) {
                 return null;
             }

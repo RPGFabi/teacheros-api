@@ -11,6 +11,7 @@ use Hoelzle\Core\Debug\Debugger;
 use Hoelzle\Core\Http\CorsHandler;
 use Hoelzle\Core\Routing\Request;
 use Hoelzle\Core\Routing\Response;
+use TeacherOS\Modules\Operations\OperationsModule;
 use TeacherOS\Modules\Accounts\AccountAccessController;
 use TeacherOS\Modules\Accounts\AccountsController;
 use TeacherOS\Modules\Accounts\OwnAccountController;
@@ -115,7 +116,7 @@ final class AppBootstrap
         // Stammdaten (Spec #17, ebenfalls `core`): jedes Modul meldet seine Routen und seine Pruefungen an den Erweiterungspunkten
         // anderer Module selbst an (ModuleRegistration); hier steht nur die Liste. Neue Module kommen in diese Liste.
         $points = new ExtensionPoints();
-        foreach ([new SchoolYearsModule(), new ClassesModule(), new SubjectsModule(), new SchoolSettingsModule(), new TeachingGroupsModule(), new TeacherAssignmentsModule(), new ClassLeadersModule(), new StudentsModule(), new ClassMembershipsModule(), new StudentImportsModule(), new TeachingGroupMembershipsModule(), new TeachingModule(), new InventoryModule()] as $module) {
+        foreach ([new OperationsModule(), new SchoolYearsModule(), new ClassesModule(), new SubjectsModule(), new SchoolSettingsModule(), new TeachingGroupsModule(), new TeacherAssignmentsModule(), new ClassLeadersModule(), new StudentsModule(), new ClassMembershipsModule(), new StudentImportsModule(), new TeachingGroupMembershipsModule(), new TeachingModule(), new InventoryModule()] as $module) {
             $module->register($router, $points);
         }
 

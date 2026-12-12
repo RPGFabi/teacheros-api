@@ -453,7 +453,7 @@ final class InventoryLoansTest extends LoansTestCase
         $this->assertStringNotContainsString($this->number(0), $r['body']);
         $this->assertSame([], $warn($this->ben)['json']['warnings']);
         $this->assertSame(404, $warn(self::UNKNOWN_ID)['status']);
-        $leave = $this->app->request('POST', "/api/students/{$this->anna}/leave", $this->headers(self::ADMIN), ['last_day' => gmdate('Y-m-d')]);
+        $leave = $this->app->request('POST', "/api/students/{$this->anna}/leave", $this->headers(self::ADMIN), ['last_day' => (new \TeacherOS\Shared\Clock\SystemClock())->today()]);
         $this->assertSame(200, $leave['status'], 'blockiert nicht');
         $this->assertSame(2, $this->openLoans());
     }

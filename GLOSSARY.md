@@ -74,6 +74,10 @@ _Avoid_: Log, Protokoll, History
 
 ## Betrieb
 
+**Betriebshinweis**:
+Ein Hinweis auf einen länger ausstehenden Abgleich mit dem Anmeldedienst. Schuladmins und ausdrücklich berechtigte Konten sehen die offenen Ereignisse; eine stündliche Sammelwarnung endet nach vollständiger Behebung. Der Hinweis gewährt keine zusätzlichen Verwaltungsrechte.
+_Avoid_: Alert, Incident, Benachrichtigung
+
 **Modul**:
 Ein abgegrenzter Produktbereich von TeacherOS mit fester Kennung (z. B. `observe` für Beobachtungen). `core` (Stammdaten, Konten, Rollen) gehört zu jeder Schulinstanz und ist immer aktiv.
 _Avoid_: Feature, Plugin, Paket

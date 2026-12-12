@@ -138,6 +138,7 @@ final class OwnSessionRevocationTest extends TestCase
         $this->scriptUnavailable(3);
         $this->revokeOwn();
         $this->app->ageSessionBoundary(self::ACCOUNT);
+        $this->app->pdo()->prepare('UPDATE account_open_calls SET next_attempt_at = NOW() WHERE account_id = ?')->execute([self::ACCOUNT]);
 
         $first = $this->as(self::ACCOUNT, 'GET', '/api/me', ['iat' => time() - 5]);
         $login = $this->as(self::ACCOUNT, 'GET', '/api/me', ['iat' => time() + 5]);

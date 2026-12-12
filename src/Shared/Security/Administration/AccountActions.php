@@ -38,7 +38,7 @@ final class AccountActions
         (new AccountRepository())->revokeSessions($accountId);
     }
 
-    public function perform(Actor $actor, AccountAction $action, string $targetId, AuthServiceClient $authService): void
+    public function perform(Actor $actor, AccountAction $action, string $targetId, AuthServiceClient $authService, ?string $onlyOperation = null): void
     {
         match ($action) {
             AccountAction::Deactivate => $this->deactivate($actor, $targetId, $authService),
@@ -57,7 +57,7 @@ final class AccountActions
                 [],
                 precondition: static fn (Account $target) => $action->refusal($actor->accountId, $target),
             ),
-            AccountAction::ResyncLogin => $this->resync($actor, $targetId, $authService),
+            AccountAction::ResyncLogin => $this->resync($actor, $targetId, $authService, $onlyOperation),
         };
     }
 
@@ -87,6 +87,7 @@ final class AccountActions
             (new AccountRepository())->reactivate($targetId);
             $this->audit->record($actor, self::auditActionOf(AccountAction::Reactivate), 'account', $targetId, []);
         });
+        (new \TeacherOS\Shared\Outbox\OutboxRepository())->clearIfResolved();
     }
 
     /** Aktion des Audit-Eintrags; fuer Aktionen ohne Audit-Eintrag (den Abgleich) ein Fehler statt eines leeren Eintrags. */
@@ -100,12 +101,12 @@ final class AccountActions
      * aber {@see AccountAction::refusal()} verlangt ein Konto: ein fehlendes Konto (404 kommt vom Abgleich selbst) wird deshalb nicht
      * vorab mit 403 abgelehnt, sondern bleibt 404; der Abgleich sperrt das Konto selbst.
      */
-    private function resync(Actor $actor, string $targetId, AuthServiceClient $authService): void
+    private function resync(Actor $actor, string $targetId, AuthServiceClient $authService, ?string $onlyOperation = null): void
     {
         $target = (new AccountRepository())->findByPublicUserId($targetId);
         if ($target !== null) {
             AdministrationTransaction::refuse(AccountAction::ResyncLogin->refusal($actor->accountId, $target));
         }
-        (new OpenCalls($authService))->resync($targetId);
+        (new OpenCalls($authService))->resync($targetId, $onlyOperation);
     }
 }

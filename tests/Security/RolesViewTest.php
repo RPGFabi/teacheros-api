@@ -74,7 +74,7 @@ final class RolesViewTest extends TestCase
         $this->assertSame(200, $r['status']);
         $byKey = array_column($r['json']['permissions'], null, 'key');
         $this->assertEqualsCanonicalizing(
-            ['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view', 'inventory.view', 'inventory.manage'],
+            ['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view', 'inventory.view', 'inventory.manage', 'operations.view'],
             array_keys($byKey),
         );
         $this->assertSame(['key' => 'roles.manage', 'name' => 'Rollen verwalten', 'group' => 'Rollen und Rechte'], $byKey['roles.manage']);
@@ -166,7 +166,7 @@ final class RolesViewTest extends TestCase
         $this->assertTrue($roles['admin']['all_permissions']);
         $this->assertSame($roles['schuladmin']['permissions'], $roles['admin']['permissions']);
         $this->assertEqualsCanonicalizing(
-            ['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view', 'inventory.view', 'inventory.manage'],
+            ['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view', 'inventory.view', 'inventory.manage', 'operations.view'],
             $roles['schuladmin']['permissions'],
         );
         $this->assertStringNotContainsString('"*"', $this->call('/api/roles')['body']);

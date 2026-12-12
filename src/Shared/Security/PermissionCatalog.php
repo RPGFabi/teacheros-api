@@ -14,6 +14,7 @@ use Hoelzle\Permissions\UserPermissionService;
  */
 final class PermissionCatalog
 {
+    public const OPERATIONS_VIEW = 'operations.view';
     public const ACCOUNTS_VIEW = 'accounts.view';
     public const ACCOUNTS_INVITE = 'accounts.invite';
     public const ROLES_MANAGE = 'roles.manage';
@@ -71,6 +72,7 @@ final class PermissionCatalog
     public static function entries(): array
     {
         return [
+            ['key' => self::OPERATIONS_VIEW, 'name' => 'Betriebshinweise ansehen und erhalten', 'group' => 'Betrieb'],
             ['key' => self::ACCOUNTS_VIEW, 'name' => 'Konten ansehen', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ACCOUNTS_INVITE, 'name' => 'Konten einladen', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ACCOUNTS_DEACTIVATE, 'name' => 'Konten deaktivieren und reaktivieren', 'group' => self::GROUP_ACCOUNTS],

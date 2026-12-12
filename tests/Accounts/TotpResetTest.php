@@ -70,6 +70,8 @@ final class TotpResetTest extends TestCase
     private function meAfterBoundary(string $sub = self::TARGET): array
     {
         $this->app->ageSessionBoundary($sub);
+        // Der simulierte spaetere Request liegt auch nach der persistierten Wiederholungsfrist (#39).
+        $this->app->pdo()->prepare('UPDATE account_open_calls SET next_attempt_at = NOW() WHERE account_id = ?')->execute([$sub]);
         return $this->as($sub, 'GET', '/api/me', ['iat' => time() - 5]);
     }
 
@@ -258,6 +260,7 @@ final class TotpResetTest extends TestCase
         $this->scriptUnavailable();
         $this->reset();
         $this->stub->script('mfa-reset', ['status' => 400, 'body' => ['error' => 'x', 'code' => 'invalid_request_body']]);
+        $this->app->pdo()->prepare('UPDATE account_open_calls SET next_attempt_at = NOW() WHERE account_id = ?')->execute([self::TARGET]);
 
         $r = $this->meWithNewToken();
 
@@ -304,10 +307,10 @@ final class TotpResetTest extends TestCase
 
     public function testWiderrufUndZuruecksetzungHolenIhreAufrufeInFesterReihenfolgeNach(): void
     {
-        for ($i = 0; $i < 2; $i++) { // der Widerruf scheitert auch beim Nachholversuch, den die Zuruecksetzung anstoesst; der Lauf endet dann, bevor G1 drankommt
-            $this->stub->script('revoke-sessions', ['status' => 503, 'body' => []]);
-        }
+        $this->stub->script('revoke-sessions', ['status' => 503, 'body' => []]);
+        $this->stub->script('mfa-reset', ['status' => 503, 'body' => []]);
         $this->as(self::ADMIN, 'POST', '/api/accounts/' . self::TARGET . '/revoke-sessions');
+        // Der neue ausdrueckliche Auftrag versucht nur seine Operation; der bestehende Aufruf bleibt geplant.
         $this->reset();
         $this->assertSame(['revoke_sessions' => null, 'reset_totp' => null], $this->app->openCalls(self::TARGET));
 
@@ -315,7 +318,7 @@ final class TotpResetTest extends TestCase
 
         $this->assertSame([], $this->app->openCalls(self::TARGET));
         $this->assertSame(
-            ['/internal/users/revoke-sessions', '/internal/users/revoke-sessions', '/internal/users/revoke-sessions', '/internal/users/mfa-reset'],
+            ['/internal/users/revoke-sessions', '/internal/users/mfa-reset', '/internal/users/revoke-sessions', '/internal/users/mfa-reset'],
             array_column($this->stub->calls(), 'path')
         );
     }
