@@ -225,6 +225,11 @@ final class HttpTestApp
         $this->pdo()->exec('DELETE FROM `test_student_links`');
         $this->pdo()->exec('DELETE FROM `student_leaves`');
         $this->pdo()->exec('DELETE FROM `student_imports`');
+        // Erziehungsberechtigte (Ticket #100) haengen an Schuelerschaft und Personen.
+        $this->pdo()->exec('DELETE FROM `student_emergency_contacts`');
+        $this->pdo()->exec('DELETE FROM `student_guardians`');
+        $this->pdo()->exec('DELETE FROM `person_phones`');
+        $this->pdo()->exec('DELETE FROM `person_addresses`');
         $this->pdo()->exec('DELETE FROM `students`');
         // Konten haengen an Personen (Ticket #99); der Fremdschluessel liesse die Personen sonst nicht los.
         $this->pdo()->exec('UPDATE `accounts` SET `person_id` = NULL');
@@ -284,6 +289,19 @@ final class HttpTestApp
     public function persons(): array
     {
         return $this->pdo()->query('SELECT * FROM `persons` ORDER BY `created_at`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** @return list<array<string,mixed>> alle Zuordnungen von Erziehungsberechtigten nach Anlage (Ticket #100) */
+    public function guardianLinks(): array
+    {
+        return $this->pdo()->query('SELECT * FROM `student_guardians` ORDER BY `created_at`, `id`')->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /** Traegt eine Zuordnung direkt ein (Testaufbau, z. B. eine an einem frueheren Tag angelegte). */
+    public function insertGuardianLink(string $id, string $studentId, string $guardianId, string $from, ?string $until, string $createdOn, bool $canView = true): void
+    {
+        $this->pdo()->prepare('INSERT INTO `student_guardians` (`id`, `student_id`, `guardian_id`, `relationship`, `can_view`, `can_contact`, `valid_from`, `valid_until`, `created_on`) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)')
+            ->execute([$id, $studentId, $guardianId, 'mother', (int) $canView, $from, $until, $createdOn]);
     }
 
     /** @return list<array<string,mixed>> */

@@ -35,4 +35,4 @@ try {
 }
 
 echo "Testdaten erstellt (Seed {$options->seed}): {$counts['classes']} Klassen, {$counts['students']} Schueler/innen, {$counts['guardians']} Erziehungsberechtigte, {$counts['teachers']} eingeladene Lehrkraefte, {$counts['teaching_groups']} Fachgruppen.\n";
-echo "Erziehungsberechtigte sind Personen ohne Konto und ohne Zuordnung zum Kind (kommt mit P3). Siehe docs/test-data-generator.md.\n";
+echo "Erziehungsberechtigte sind Personen ohne Konto, dem Kind zugeordnet (Einsicht und Kontakt an), mit fiktiven Kontaktdaten. Siehe docs/test-data-generator.md.\n";

@@ -27,7 +27,7 @@ Unbekannte, doppelte und unvollständige Optionen werden abgelehnt. --seed ist P
 
 - Schuljahr 2026/27 vom 14.09.2026 bis 29.07.2027, bewusst feste Daten: derselbe Seed bleibt auch an einem anderen Tag reproduzierbar.
 - Zwei Klassen der Stufe 7: „7a Fiktiv“ und „7b Fiktiv“, je 25–30 Schüler/innen mit Namen „Fiktiv-… Muster-…“ und synthetischen Geburtsdaten.
-- Je Schüler/in eine oder zwei Erziehungsberechtigte „Fiktiv-Eltern-… Muster-…“ mit demselben Nachnamen, als Personen ohne Schülerschaft, Geburtsdatum und Konto. Die Zuordnung zum Kind wird **nicht** gespeichert: Beziehung, Sorgerecht und Befugnisse kommen mit P3 (Source of Truth, student_guardians).
+- Je Schüler/in eine oder zwei Erziehungsberechtigte „Fiktiv-Eltern-… Muster-…“ mit demselben Nachnamen, als Personen ohne Schülerschaft, Geburtsdatum und Konto. Sie sind ihrem Kind zugeordnet (Ticket #100: erste Person „Mutter“, zweite „Vater“, Einsicht und Kontakt an, ab Schuljahresbeginn, offenes Ende) und haben erkennbar fiktive Kontaktdaten: eine Mobilnummer aus dem für fiktive Verwendung freigehaltenen Bereich 030 23125 xxx und die Adresse „Fiktivweg …, 00000 Musterstadt (fiktiv)“.
 - Drei Konten mit Anmeldenamen fiktiv.lehrkraft.<seed>.<nummer>, Status eingeladen, Standardrolle Lehrkraft und der normalen MFA-Pflicht.
 - Eine Klassenleitung je Klasse; Fächer Mathematik, Deutsch und Alltagskultur; je Klasse eine Fachgruppe pro Fach mit Lehrkraft-Zuordnung und allen Klassenmitgliedern.
 - Zuordnungen und Mitgliedschaften ab Schuljahresbeginn mit offenem Ende bis zum Schuljahresende. Nach Ablauf des festen Schuljahres sind sie entsprechend Historie.
