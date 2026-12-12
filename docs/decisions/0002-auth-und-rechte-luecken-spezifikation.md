@@ -176,6 +176,13 @@ Höchstens 200 IDs pro Aufruf. `required: false` setzt `mfa_required_at = NULL`.
 
 **Bewusst nicht Teil von G6:** Sammel-Einladung für ganze Klassen und Passwort-Reset durch die Schule ohne E-Mail. Für beide gibt es eigene Issues.
 
+#### Nachtrag Ticket #30: Passwort-Reset per Code (Konten ohne E-Mail)
+
+- **Auth:** signierter Webhook `POST /internal/users/password-reset-code` (Event `user.password_reset_code`, Body `public_user_id`) setzt ein unbrauchbares Passwort, entwertet Refresh-Tokens und vertrauenswürdige Geräte, speichert den neuen Code nur als Hash (frühere Codes werden ungültig) und antwortet mit `reset_code` und `expires_at` (Standard 72 Stunden, `RESET_CODE_DURATION_HRS`). Abgelehnt: `user_not_found` 404, `account_has_email` 409, `account_not_active` 409, `username_login_disabled` 400. TOTP bleibt unverändert. Öffentlich `POST /resetPasswordWithCode` (`code`, `password`): Code vor Passwort geprüft, 400 `invalid_reset_code` bzw. `weak_password`.
+- **API:** `POST /api/accounts/{id}/password-reset` mit `accounts.reset_password` (schulweit, Schulverwaltung) oder `accounts.reset_password_own_students` (nur Schüler/innen der heute eigenen Klassen; Rolle allein reicht nicht). Reihenfolge der Ablehnungen: `forbidden`, `self_password_reset`, Schuladmin/Admin-Schutz (#98), `not_own_student`, `permission_not_held` (P2), `account_not_active`, `account_has_email`.
+- **Ablauf:** In einer Transaktion Sitzungsgrenze, offener Aufruf `reset_password` (sperrt Tokens) und Audit `account.password_reset`; danach der Auth-Aufruf. Erst nach dessen Bestätigung wird der offene Aufruf entfernt, die Sitzungsgrenze erneut gesetzt (Tokens aus der Zwischenzeit) und `account.password_reset_code_issued` auditiert; nur dann gibt die Antwort `reset_code` und `reset_expires_at` einmal aus. Bei Ausfall `502`, bei Ablehnung `409`, beide `password_reset_incomplete`: der Zugang bleibt gesperrt, die Sicht meldet `password_reset_pending`. Fortsetzen ist derselbe Endpunkt und stellt einen neuen Code aus.
+- **Kein automatisches Nachholen:** Der offene Aufruf ist „nur manuell“: Outbox (#39), Abgleich (`resync_login`) und Selbstheilung der Middleware stellen nie einen Code aus. Code und Klartext stehen nie im Audit oder in der Outbox.
+
 ### Nicht Teil der Erweiterung (bewusst)
 
 - **Notfall-Recovery-Zugang für Administratoren** (17.9): Er gehört zur Control Plane und zu B4, nicht in den Auth-Dienst. Technisch ist er eine G5-Einladung an eine dokumentierte Person, ausgelöst durch die Zentrale mit Begründung und Audit.

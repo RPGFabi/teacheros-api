@@ -56,6 +56,25 @@ final class AccountsController
         $response->json(self::payload($result));
     }
 
+    /**
+     * `POST /api/accounts/:id/password-reset` (Ticket #30): startet oder setzt einen verwalteten Passwort-Reset fort und stellt einen neuen
+     * Einmal-Code aus. Nur bei bestaetigtem Erfolg enthaelt die Antwort die Karte mit `reset_code` (einmalig, nirgends gespeichert); sonst
+     * `password_reset_incomplete` und der Zugang bleibt gesperrt ({@see PasswordResets}).
+     */
+    public static function resetPassword(Request $request, Response $response): void
+    {
+        $card = (new PasswordResets())->issue(self::actor(), (string) $request->getParam('id'));
+        $response->json([
+            'account' => [
+                'id' => $card->accountId,
+                'login_name' => $card->loginName,
+                'person' => $card->personId === null ? null : ((new AccountRepository())->persons([$card->accountId])[$card->accountId] ?? null),
+            ],
+            'reset_code' => $card->code,
+            'reset_expires_at' => $card->expiresAt,
+        ]);
+    }
+
     private static function actor(): Actor
     {
         return Actor::account(AuthenticationMiddleware::current()->account->publicUserId);

@@ -87,6 +87,10 @@ final class AppBootstrap
             RequirePermission::for(PermissionCatalog::ACCOUNTS_VIEW),
         ]);
 
+        // Verwalteter Passwort-Reset per Einmal-Code (Ticket #30): schulweit oder fuer eigene Schueler/innen; Zustaendigkeit, Schutz und
+        // Zielkonto prueft PasswordResetRules. Kein accounts.view: die Klassenleitung setzt aus ihrer Klassenliste zurueck.
+        $router->post('/api/accounts/:id/password-reset', [AccountsController::class, 'resetPassword'], [...$authenticated, RequirePermission::forAny(PermissionCatalog::PASSWORD_RESET_RIGHTS)]);
+
         $reader = [...$authenticated, RequirePermission::forAny(PermissionCatalog::ADMINISTRATION)];
         $router->get('/api/permissions', [RolesController::class, 'permissions'], $reader);
         $router->get('/api/roles', [RolesController::class, 'index'], $reader);

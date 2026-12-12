@@ -24,6 +24,8 @@ final class AuthServiceClient
         'invalid_username' => 'Der Anmeldename ist ungueltig.',
         'username_login_disabled' => 'Der Anmeldedienst erlaubt keine Konten ohne E-Mail-Adresse (Anmeldename-Anmeldung ist ausgeschaltet).',
         'account_disabled' => 'Das Konto ist im Anmeldedienst gesperrt und kann nicht eingeladen werden.',
+        'account_has_email' => 'Das Konto hat im Anmeldedienst eine E-Mail-Adresse; es setzt sein Passwort selbst zurueck.',
+        'account_not_active' => 'Das Konto ist im Anmeldedienst nicht aktiv.',
     ];
 
     /**
@@ -153,6 +155,26 @@ final class AuthServiceClient
         if ($status !== 200 || ($json['ok'] ?? false) !== true) { // 200 ohne lesbares {"ok": true} gilt nicht als Erfolg
             throw $this->failure($status, $json, 'die Zuruecksetzung des TOTP');
         }
+    }
+
+    /**
+     * Verwalteter Passwort-Reset fuer ein Konto ohne E-Mail (Ticket #30): Der Dienst macht das alte Passwort unbrauchbar, widerruft
+     * Refresh-Tokens und vertrauenswuerdige Geraete und stellt einen neuen Code aus (jeder fruehere wird ungueltig; TOTP bleibt).
+     * Jeder Aufruf liefert einen neuen Code. 200 ohne lesbaren Code gilt nicht als Erfolg.
+     *
+     * @throws AuthServiceUnavailableException
+     * @throws CodedException fachliche Ablehnung, z. B. `user_not_found` (404), `account_has_email`, `account_not_active` (409),
+     *                        `username_login_disabled` (400)
+     */
+    public function issuePasswordResetCode(string $publicUserId): PasswordResetAnswer
+    {
+        [$status, $json] = $this->post('/internal/users/password-reset-code', ['event' => 'user.password_reset_code', 'public_user_id' => $publicUserId]);
+        $code = $json['reset_code'] ?? null;
+        $expiresAt = $json['expires_at'] ?? null;
+        if ($status !== 200 || ($json['ok'] ?? false) !== true || !is_string($code) || $code === '' || !is_string($expiresAt) || $expiresAt === '') {
+            throw $this->failure($status, $json, 'den Passwort-Reset');
+        }
+        return new PasswordResetAnswer($code, $expiresAt);
     }
 
     /**

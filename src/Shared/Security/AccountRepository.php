@@ -48,20 +48,22 @@ final class AccountRepository
      * Alle Konten fuer die Kontenliste, aelteste zuerst. `invited_at` als ISO-8601 (UTC) oder null.
      *
      * Deaktivierte Konten tragen zusaetzlich `inactive_since` (ISO-8601, UTC), sonst null, und `login_sync_pending`
-     * ("Abgleich offen" der Sperre, Ticket #42; nur bei deaktivierten Konten true). `person` ist die Person des Kontos mit Namen
+     * ("Abgleich offen" der Sperre, Ticket #42; nur bei deaktivierten Konten true) und `password_reset_pending` ("Reset unvollstaendig",
+     * Ticket #30). `person` ist die Person des Kontos mit Namen
      * (Ticket #99), null beim Schuladmin.
      *
-     * @return list<array{id:string,email:?string,login_name:string,status:string,invited_at:?string,inactive_since:?string,login_sync_pending:bool,person:?array{id:string,first_name:string,last_name:string}}>
+     * @return list<array{id:string,email:?string,login_name:string,status:string,invited_at:?string,inactive_since:?string,login_sync_pending:bool,password_reset_pending:bool,person:?array{id:string,first_name:string,last_name:string}}>
      */
     public function listAll(): array
     {
         $rows = DB::getInstance()->prepare(
             'SELECT a.`public_user_id`, a.`email`, a.`login_name`, a.`status`, UNIX_TIMESTAMP(a.`invited_at`) AS invited_ts, UNIX_TIMESTAMP(a.`inactive_since`) AS inactive_ts,
                 EXISTS (SELECT 1 FROM `account_open_calls` c WHERE c.`account_id` = a.`public_user_id` AND c.`operation` = :disable_login) AS login_sync_pending,
+                EXISTS (SELECT 1 FROM `account_open_calls` c WHERE c.`account_id` = a.`public_user_id` AND c.`operation` = :reset_password) AS password_reset_pending,
                 p.`id` AS person_id, p.`first_name`, p.`last_name`
              FROM `accounts` a LEFT JOIN `persons` p ON p.`id` = a.`person_id` ORDER BY a.`id`'
         );
-        $rows->execute(['disable_login' => DisableLoginCall::OPERATION]);
+        $rows->execute(['disable_login' => DisableLoginCall::OPERATION, 'reset_password' => PasswordResetCall::OPERATION]);
         $rows = $rows->fetchAll();
         return array_map(static fn (array $r) => [
             'id' => $r['public_user_id'],
@@ -71,6 +73,7 @@ final class AccountRepository
             'invited_at' => $r['invited_ts'] === null ? null : gmdate('c', (int) $r['invited_ts']),
             'inactive_since' => $r['status'] === AccountStatus::Inactive->value && $r['inactive_ts'] !== null ? gmdate('c', (int) $r['inactive_ts']) : null,
             'login_sync_pending' => $r['status'] === AccountStatus::Inactive->value && (bool) $r['login_sync_pending'],
+            'password_reset_pending' => (bool) $r['password_reset_pending'],
             'person' => self::person($r),
         ], $rows);
     }

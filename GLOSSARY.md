@@ -56,6 +56,10 @@ _Avoid_: MFA-Reset, 2FA löschen
 Ein kurzer, einmal angezeigter Code, mit dem eine Person ohne E-Mail-Adresse ihre Einladung annimmt; er wird auf einer ausgedruckten Einladungskarte (Text und QR-Code) weitergegeben. Eine erneute Einladung macht ihn ungültig.
 _Avoid_: PIN, Zugangscode, Passwort
 
+**Reset-Code**:
+Ein einmal angezeigter Code, mit dem eine Person ohne E-Mail-Adresse nach einem Passwort-Reset durch die Schulverwaltung oder ihre Klassenleitung ein neues Passwort festlegt; er steht auf einer ausgedruckten Reset-Karte (gleiche Form wie die Einladungskarte), gilt 72 Stunden und wird nur als Hash gespeichert. Der Reset beendet sofort alle Sitzungen; ein neuer Reset macht frühere Codes ungültig. Bestätigt der Anmeldedienst den Reset nicht, bleibt der Zugang gesperrt („Reset unvollständig“), bis die Verwaltung ihn fortsetzt.
+_Avoid_: Einmalpasswort, Reset-PIN
+
 **Anmeldedienst**:
 Der getrennte Dienst je Schulinstanz, der Anmeldung, Passwörter, TOTP und Einladungen verwaltet.
 _Avoid_: Auth-Server, Identity Provider

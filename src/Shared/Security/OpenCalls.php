@@ -57,7 +57,32 @@ final class OpenCalls
             new DisableLoginCall(),
             SessionEndingCall::revokeSessions(),
             SessionEndingCall::resetTotp(),
+            new PasswordResetCall(),
         ];
+    }
+
+    /**
+     * Gibt es einen offenen Aufruf, den "Abgleich wiederholen" nachholen kann? Aufrufe, die nur gezielt fortgesetzt werden
+     * ({@see ManualOnlyCall}, der Passwort-Reset), zaehlen nicht.
+     */
+    public function hasResyncableCalls(Account $account): bool
+    {
+        foreach ($account->lockState->openCalls as $call) {
+            if (!$this->handlerOf($call->operation) instanceof ManualOnlyCall) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function handlerOf(string $operation): ?OpenCallHandler
+    {
+        foreach ($this->handlers as $handler) {
+            if ($handler->operation() === $operation) {
+                return $handler;
+            }
+        }
+        return null;
     }
 
     /**
@@ -155,7 +180,8 @@ final class OpenCalls
             }
             $open = array_values(array_filter(
                 $this->ordered($account->lockState->openCalls),
-                static fn (OpenCall $call) => isset($handlers[$call->operation]) && ($onlyOperation === null || $call->operation === $onlyOperation) && (!$tokenBlockingOnly || $handlers[$call->operation] instanceof TokenBlockingCall),
+                // Gezielt fortgesetzte Aufrufe (ManualOnlyCall, Passwort-Reset) holt hier niemand nach, auch nicht ausdruecklich.
+                static fn (OpenCall $call) => isset($handlers[$call->operation]) && !$handlers[$call->operation] instanceof ManualOnlyCall && ($onlyOperation === null || $call->operation === $onlyOperation) && (!$tokenBlockingOnly || $handlers[$call->operation] instanceof TokenBlockingCall),
             ));
             $blocking = count(array_filter($open, static fn (OpenCall $call) => $handlers[$call->operation] instanceof TokenBlockingCall && !$handlers[$call->operation]->isObsolete($account)));
             $released = 0;
