@@ -17,8 +17,9 @@ final readonly class TestDataPlan
     /** @param list<array{name:string,students:list<array{first_name:string,last_name:string,birth_date:string}>}> $classes
      *  @param list<string> $teachers
      *  @param list<array{first_name:string,last_name:string}> $guardians
+     *  @param list<array{first_name:string,last_name:string}> $teacherNames die Personen der Lehrkraft-Konten (Ticket #99), je wie $teachers
      */
-    private function __construct(public array $classes, public array $teachers, public array $guardians)
+    private function __construct(public array $classes, public array $teachers, public array $guardians, public array $teacherNames)
     {
     }
 
@@ -46,6 +47,12 @@ final readonly class TestDataPlan
                 $guardians[] = ['first_name' => sprintf('Fiktiv-Eltern-%03d', count($guardians) + 1), 'last_name' => $student['last_name']];
             }
         }
-        return new self($classes, array_map(static fn (int $i): string => "fiktiv.lehrkraft.$seed.$i", [1, 2, 3]), $guardians);
+        $numbers = [1, 2, 3];
+        return new self(
+            $classes,
+            array_map(static fn (int $i): string => "fiktiv.lehrkraft.$seed.$i", $numbers),
+            $guardians,
+            array_map(static fn (int $i): array => ['first_name' => "Fiktiv-Lehrkraft-$i", 'last_name' => "Muster-$seed"], $numbers),
+        );
     }
 }

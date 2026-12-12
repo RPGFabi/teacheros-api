@@ -226,7 +226,22 @@ final class HttpTestApp
         $this->pdo()->exec('DELETE FROM `student_leaves`');
         $this->pdo()->exec('DELETE FROM `student_imports`');
         $this->pdo()->exec('DELETE FROM `students`');
+        // Konten haengen an Personen (Ticket #99); der Fremdschluessel liesse die Personen sonst nicht los.
+        $this->pdo()->exec('UPDATE `accounts` SET `person_id` = NULL');
         $this->pdo()->exec('DELETE FROM `persons`');
+    }
+
+    /** Legt eine Person ohne Schuelerschaft direkt an (Testaufbau). */
+    public function createPerson(string $id, string $firstName, string $lastName, ?string $birthDate = null): void
+    {
+        $this->pdo()->prepare('INSERT INTO `persons` (`id`, `first_name`, `last_name`, `birth_date`, `name_key`) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$id, $firstName, $lastName, $birthDate, mb_strtolower($firstName) . "\n" . mb_strtolower($lastName)]);
+    }
+
+    /** Verknuepft ein Konto direkt mit einer Person (Testaufbau, nicht der fachliche Weg). */
+    public function linkAccountToPerson(string $publicUserId, string $personId): void
+    {
+        $this->pdo()->prepare('UPDATE `accounts` SET `person_id` = ? WHERE `public_user_id` = ?')->execute([$personId, $publicUserId]);
     }
 
     /** Verknuepft eine Schueler/in mit der Test-Verknuepfung (stellvertretend fuer die Mitgliedschaften der Folge-Tickets). */

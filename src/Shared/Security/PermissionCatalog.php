@@ -23,6 +23,8 @@ final class PermissionCatalog
     public const ACCOUNTS_DEACTIVATE = 'accounts.deactivate';
     public const ACCOUNTS_REVOKE_SESSIONS = 'accounts.revoke_sessions';
     public const ACCOUNTS_RESET_MFA = 'accounts.reset_mfa';
+    /** Ein Konto auf eine andere Person umhaengen (Ticket #99); beim Einladen genuegt `accounts.invite`. */
+    public const ACCOUNTS_LINK_PERSON = 'accounts.link_person';
     public const SCHOOL_YEARS_VIEW = 'school_years.view';
     public const SCHOOL_YEARS_MANAGE = 'school_years.manage';
     public const CLASSES_VIEW = 'classes.view';
@@ -54,9 +56,10 @@ final class PermissionCatalog
 
     /**
      * Wer ein Kontodetail lesen darf, zusaetzlich zu `accounts.view` (ADR 0002 B4, Review #12): eines der drei
-     * Verwaltungsrechte oder ein Konto-Recht (der Verwalter der Deaktivierung braucht die Lesesicht).
+     * Verwaltungsrechte oder ein Konto-Recht (der Verwalter der Deaktivierung braucht die Lesesicht), auch das Umhaengen auf eine
+     * andere Person (Ticket #99).
      */
-    public const ACCOUNT_DETAIL_READERS = [...self::ADMINISTRATION, ...self::ACCOUNT_ACTION_RIGHTS];
+    public const ACCOUNT_DETAIL_READERS = [...self::ADMINISTRATION, ...self::ACCOUNT_ACTION_RIGHTS, self::ACCOUNTS_LINK_PERSON];
 
     private const GROUP_ACCOUNTS = 'Konten';
     private const GROUP_ROLES = 'Rollen und Rechte';
@@ -78,6 +81,7 @@ final class PermissionCatalog
             ['key' => self::ACCOUNTS_DEACTIVATE, 'name' => 'Konten deaktivieren und reaktivieren', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ACCOUNTS_REVOKE_SESSIONS, 'name' => 'Sitzungen von Konten beenden', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ACCOUNTS_RESET_MFA, 'name' => 'TOTP von Konten zurücksetzen', 'group' => self::GROUP_ACCOUNTS],
+            ['key' => self::ACCOUNTS_LINK_PERSON, 'name' => 'Konten mit Personen verknüpfen', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ROLES_MANAGE, 'name' => 'Rollen verwalten', 'group' => self::GROUP_ROLES],
             ['key' => self::ROLES_ASSIGN, 'name' => 'Rollen vergeben und entziehen', 'group' => self::GROUP_ROLES],
             ['key' => self::PERMISSIONS_ASSIGN, 'name' => 'Einzelrechte vergeben und entziehen', 'group' => self::GROUP_ROLES],

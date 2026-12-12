@@ -200,7 +200,7 @@ final class AdminProtectionTest extends TestCase
 
         self::assertRefused(409, 'schuladmin_protected', $this->call('POST', '/api/accounts/' . self::SCHULADMIN . '/reinvite', self::ADMIN));
         self::assertRefused(403, 'schuladmin_required', $this->call('POST', '/api/accounts/' . self::FIFTH . '/reinvite', self::ADMIN));
-        self::assertRefused(403, 'schuladmin_required', $this->call('POST', '/api/accounts/invitations', self::ADMIN, ['login_name' => 'neuer.admin']));
+        self::assertRefused(403, 'schuladmin_required', $this->call('POST', '/api/accounts/invitations', self::ADMIN, ['login_name' => 'neuer.admin', 'person' => ['first_name' => 'Fiktiv', 'last_name' => 'Admin-Neu']]));
         $this->assertSame([], $this->stub->calls(), 'die laufende Einladung bleibt gueltig');
     }
 
