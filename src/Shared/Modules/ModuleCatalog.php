@@ -21,6 +21,10 @@ final class ModuleCatalog
     public const FINANCE = 'finance';
     public const PLANNER = 'planner';
     public const SUBSTITUTE = 'substitute';
+    /**
+     * Inventar und Einkauf als ein gemeinsames Modul (Source of Truth 17.17 und 17.19, Ticket #121): eine Kennung, eine Freigabe.
+     * Der Einkauf bekommt keine eigene Kennung; seine Routen haengen an diesem Modul, seine Rechte kommen getrennt hinzu.
+     */
     public const INVENTORY = 'inventory';
 
     /**
@@ -41,7 +45,7 @@ final class ModuleCatalog
             ['id' => self::FINANCE, 'name' => 'Zahlungen'],
             ['id' => self::PLANNER, 'name' => 'Stundenplanung'],
             ['id' => self::SUBSTITUTE, 'name' => 'Vertretungsplanung'],
-            ['id' => self::INVENTORY, 'name' => 'Inventar'],
+            ['id' => self::INVENTORY, 'name' => 'Inventar und Einkauf'],
         ];
     }
 

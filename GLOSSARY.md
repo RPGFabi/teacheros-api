@@ -110,7 +110,7 @@ _Avoid_: Unterrichtsfach, Kurs, Lernbereich
 
 **Fachgruppe**:
 Eine Schülergruppe, die in genau einem Schuljahr in genau einem Fach gemeinsam unterrichtet und bewertet wird, gebildet aus Schülerinnen und Schülern einer oder mehrerer Klassen desselben Schuljahres (z. B. „AES 1“ und „AES 2“ aus 7a–7c). Die Bezeichnung ist frei gewählt und innerhalb des Schuljahres eindeutig.
-_Avoid_: Kurs, Lerngruppe, Teilgruppe
+_Avoid_: Kurs, Lerngruppe, Teilgruppe, Fachschaft (das ist die Organisation der Lehrkräfte eines oder mehrerer Fächer)
 
 **Schüler/in**:
 Eine Person, die an der Schulinstanz als Schüler/in geführt wird, mit Vor- und Nachnamen und optional Geburtsdatum. Namen dürfen sich ändern; die Person, ihre Mitgliedschaften und alles, was an ihr hängt, bleiben dieselben. Sie ist _aktiv_ oder _ausgetreten_ und braucht kein Konto. Endgültig gelöscht wird sie nur, solange sie noch nie eine Mitgliedschaft hatte und weder Erziehungsberechtigte noch Notfallkontakte gespeichert sind.
@@ -176,10 +176,36 @@ _Avoid_: Laufzeit, Periode, Zeitraum
 Eine Klasse, ein Fach oder eine Fachgruppe, an der bereits etwas hängt, wird archiviert statt gelöscht: Sie bleibt mit ihrer Historie lesbar und ihre Bezeichnung bzw. ihr Kürzel belegt, ist aber für neue Zuordnungen nicht mehr wählbar. Sie lässt sich wiederherstellen. Nur was noch nirgends verknüpft ist, wird endgültig gelöscht.
 _Avoid_: Deaktivierung, Soft Delete, Ausblenden
 
+## Fachschaften und Schulkalender
+
+Zentrale Grundlagen im Modul `core`, die das Modul Inventar und Einkauf nutzt (Source of Truth 17.19).
+
+**Fachschaft**:
+Die schuljahresübergreifende Organisation der Lehrkräfte eines oder mehrerer Fächer (z. B. „Physik“ oder „Biologie/Chemie/Physik“). Ein Fach gehört höchstens einer Fachschaft an. Fachschaft, Leitungen, ihr Inventar und offene Beschaffungswünsche bleiben über Schuljahreswechsel erhalten; die Mitglieder folgen den Lehrkraft-Zuordnungen.
+_Avoid_: Fachgruppe (das ist eine Schülergruppe), Fachbereich, Fachkonferenz, Inventarbereich
+
+**Leitung**:
+Eine ausdrücklich eingesetzte, verantwortliche Person einer Fachschaft, auch ohne eigenen Unterricht in deren Fächern. Eine Fachschaft kann mehrere gleichberechtigte Leitungen haben; alle heißen „Leitung“. Sie bleibt beim Schuljahreswechsel eingesetzt.
+_Avoid_: Fachschaftsvorsitz, Fachleitung, Fachbereichsleitung, Sprecher/in
+
+**Jahresmitgliedschaft**:
+Die aus den Lehrkraft-Zuordnungen eines Schuljahres abgeleitete Zugehörigkeit einer Lehrkraft zu einer Fachschaft: Wer in dem Schuljahr ein Fach der Fachschaft unterrichtet, gehört ihr das ganze Schuljahr an, auch in den Ferien und nach dem Ende eines einzelnen Unterrichtsauftrags. Sie wird nicht von Hand gepflegt und erweitert keinen Zugriff auf Schülerdaten.
+_Avoid_: Fachschaftszugehörigkeit (von Hand), Mitgliedschaft (mehrdeutig)
+
+**Schulkalender**:
+Die je Schuljahr festgelegten Ferienzeiten und der Beginn der ersten Schulwoche. Eine **Schulwoche** ist eine Kalenderwoche mit mindestens einem Unterrichtstag, durchgezählt ab der ersten; vollständige Ferienwochen zählen nicht. Für ein nicht vollständig eingerichtetes Schuljahr gibt es keine Schulwoche.
+_Avoid_: Ferienplan, Unterrichtswoche, KW (für die Schulwoche)
+
+**Schuljahresstart**:
+Der geführte, verpflichtende Ablauf, mit dem die Verwaltung ein neues Schuljahr vorbereitet (Zeitraum, Schulkalender, Klassen und Schülerzuordnungen, Fachgruppen und Lehrkraft-Zuordnungen, Fachschaften) und am Ende freigibt. Bis zur Freigabe läuft das bisherige Schuljahr weiter; ein fehlender Stundenplan verhindert die Freigabe nicht.
+_Avoid_: Jahreswechsel-Assistent, Versetzung, Fortschreibung
+
 ## Inventar
 
+Das Modul `inventory` umfasst Inventar und Einkauf als **ein** Modul mit einer Modulfreigabe (Source of Truth 17.19).
+
 **Inventar**:
-Das Arbeitsverzeichnis der Schule darüber, was sie an Dingen besitzt (Geräte, Sammlungen, Bücher, Verbrauchsmaterial, Chemikalien), wo es ist und wie viel davon noch da ist. Es ist kein Vermögensnachweis und kein Gefahrstoffverzeichnis; Bestellungen und Kosten gehören nicht dazu.
+Das Arbeitsverzeichnis der Schule darüber, was sie an Dingen besitzt (Geräte, Sammlungen, Bücher, Verbrauchsmaterial, Chemikalien), wo es ist und wie viel davon noch da ist. Es ist kein Vermögensnachweis und kein Gefahrstoffverzeichnis. Beschaffung, Bestellungen und Kosten führt der Einkauf im selben Modul.
 _Avoid_: Anlagenbuchhaltung, Material (das sind Dateien und Links zum Unterricht), Lager
 
 **Inventarbereich**:
@@ -233,3 +259,55 @@ _Avoid_: Leihe, Zuordnung, Reservierung
 **Mängelmeldung**:
 Der Hinweis einer Schüler/in oder ihrer Eltern auf einen Mangel, den ein ausgeliehenes Exemplar schon bei der Ausgabe hatte. Sie ist nur innerhalb einer Frist ab der Ausgabe möglich, deren Länge die Schule festlegt. Die Schule legt auch fest, ob eine Mängelmeldung sofort gilt oder erst bestätigt werden muss.
 _Avoid_: Schadensmeldung, Reklamation
+
+## Einkauf
+
+Teil des Moduls `inventory` (Source of Truth 17.19). Bestellt wird beim Lieferanten außerhalb von TeacherOS; Zahlungen wickelt TeacherOS nicht ab.
+
+**Einkauf**:
+Der Teil des Moduls Inventar und Einkauf, mit dem eine Fachschaft Beschaffungen plant, Budget beantragt, Bestellungen genehmigt und dokumentiert, Lieferungen ins Inventar übernimmt und Rechnungen gegen ihre Fachbudgets abrechnet. Er ist kein eigenes Modul und hat keine eigene Modulfreigabe.
+_Avoid_: Beschaffungsmodul, Shop, Bestellsystem
+
+**Beschaffungswunsch**:
+Eine konkrete, noch offene Beschaffung einer Fachschaft bis zu ihrer Erledigung: Material oder Leistung (auch Ausflug oder Dienstleistung), Menge, Schätzpreis, Priorität, Lehr- oder Lernmittel, „benötigt bis“ und optional ein Materialpaket. Ein fehlender Preis ist „unbekannt“, 0 Euro ist ein gültiger Preis. Ein offener Wunsch bleibt im Folgejahr erhalten, ohne dass Geld übertragen wird; ein erledigter öffnet sich bei späterem Defekt nicht von selbst.
+_Avoid_: Bedarf, Soll-Ausstattung, Bestellanforderung, Warenkorb
+
+**Lehrmittel** / **Lernmittel**:
+Die zwei Kategorien, nach denen Beschaffungen im Budgetantrag getrennt ausgewiesen werden. Sie sind keine getrennten Geldtöpfe; die Kategorie setzt bereits, wer den Wunsch anlegt.
+_Avoid_: Unterrichtsmaterial, Verbrauchsmaterial (als Kategorie)
+
+**Materialpaket**:
+Zusammengehörige Beschaffungswünsche, die nur gemeinsam nutzbar sind und im Budgetvorschlag ganz oder gar nicht berücksichtigt werden. Fehlt bei einem notwendigen Bestandteil der Preis, wird das Paket mit sichtbarem Grund ausgelassen. Es ist keine Unterrichts- oder Versuchsplanung.
+_Avoid_: Set, Bündel, Versuchsaufbau, Stückliste
+
+**Fachbudget**:
+Der eine Geldtopf je Fach und Kalenderjahr (Budgetjahr), inklusive Steuer und centgenau geführt. Angezeigt werden bewilligtes Budget mit etwaigem Übertrag, tatsächliche Kosten, Bindung und der verbleibende Betrag, der negativ sein darf. Ein Schuljahreswechsel eröffnet oder überträgt kein Fachbudget.
+_Avoid_: Fachschaftsbudget, Etat, Kostentopf, Lehrmitteltopf
+
+**Kostenanteil**:
+Der feste Prozentanteil, mit dem ein Fachbudget an einer gemeinsamen Anschaffung mehrerer Fachschaften beteiligt ist; alle Anteile ergeben 100 Prozent. Jede beteiligte Leitung bestätigt ihren Anteil. Der größte Anteil einer Fachschaft bestimmt die Eigentümer-Fachschaft des Gegenstands.
+_Avoid_: Quote, Umlage, Aufteilung
+
+**Budgetantrag**:
+Der von einer Leitung eingereichte Antrag auf einen finanziellen Rahmen für ein Fachbudget, getrennt nach Lehr- und Lernmitteln, digital und druckbar. Die Verwaltung bewilligt ganz oder teilweise; beantragter und bewilligter Betrag bleiben nachvollziehbar. Er bindet kein Geld und ist keine Genehmigung einzelner Käufe.
+_Avoid_: Bestellantrag, Haushaltsanmeldung, Budgetvorschlag (das ist der automatische Vorschlag davor)
+
+**Bestellung**:
+Die von einer Leitung genehmigte und außerhalb von TeacherOS ausgelöste Beschaffung einer Fachschaft mit ihren Positionen, festgehaltenen Mengen und Preisen sowie Versand und Nebenkosten. Mehrere Wünsche derselben Fachschaft dürfen eine Sammelbestellung bilden. Spätere Änderungen an Inventar oder Wunsch verändern eine Bestellung nicht.
+_Avoid_: Auftrag, Einkauf (als Vorgang), Order
+
+**Bindung**:
+Der bei einer Bestellung bereits vom verfügbaren Fachbudget abgezogene, noch nicht abgerechnete Betrag einschließlich anteiliger Versand- und Nebenkosten. Wünsche und Budgetanträge erzeugen keine Bindung; eine Rechnung ersetzt sie, ein Storno hebt sie auf.
+_Avoid_: Reservierung, Vormerkung, Obligo
+
+**Tatsächliche Kosten**:
+Die von der Verwaltung aus Rechnungen erfassten Beträge. Sie ersetzen die zugehörige Bindung und werden nie zusätzlich zu ihr abgezogen; Teil- und Schlussrechnungen sind möglich.
+_Avoid_: Ist-Kosten, Ausgaben, Verbrauch
+
+**Wareneingang**:
+Die ausdrückliche Bestätigung einer ganzen oder teilweisen Lieferung durch Leitung oder Mitglieder der Fachschaft. Physisches Material wird dabei als Zugang zu einem Bestand oder als neues Einzelstück im Inventar der Eigentümer-Fachschaft gebucht, genau einmal; bei Ausflügen und Dienstleistungen wird nur die Leistung bestätigt.
+_Avoid_: Lieferung (allein), Zugang (das ist die Bestandsbuchung), Abnahme
+
+**Rückbuchung**:
+Die von der Verwaltung gebuchte, tatsächlich eingegangene Rückerstattung zu einer Bestellung, mit wählbarem Ziel-Fachbudget und Budgetjahr (Vorgabe: die ursprüngliche Zuordnung). Sie wird genau einmal gutgeschrieben. Eine Rückgabe allein gibt erfasste Kosten nicht frei.
+_Avoid_: Gutschrift (allein), Erstattung, Storno
