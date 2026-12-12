@@ -6,6 +6,9 @@ namespace TeacherOS\Modules\Accounts;
 
 use Hoelzle\Core\Routing\Request;
 use Hoelzle\Core\Routing\Response;
+use TeacherOS\Modules\Persons\PersonChoice;
+use TeacherOS\Modules\Persons\PersonDirectory;
+use TeacherOS\Shared\Exceptions\CodedException;
 use TeacherOS\Shared\Audit\Actor;
 use TeacherOS\Shared\Security\AccountRepository;
 use TeacherOS\Shared\Security\AccountStatus;
@@ -13,7 +16,9 @@ use TeacherOS\Shared\Security\AuthenticationMiddleware;
 
 /**
  * HTTP-Endpunkte der Kontenverwaltung (Ticket #26). Rechte pruefen die Routen
- * (`accounts.view`, `accounts.invite`), Fehler mit Code uebersetzt der ApiRouter.
+ * (`accounts.view`, `accounts.invite`), Fehler mit Code uebersetzt der ApiRouter. Jede Einladung nennt die Person des Kontos
+ * (Ticket #99): `person_id` oder `person` (`first_name`, `last_name`) mit `allow_duplicate`; die Personensuche dazu ist
+ * {@see self::persons()}.
  */
 final class AccountsController
 {
@@ -26,8 +31,23 @@ final class AccountsController
     {
         $ids = InvitationIdentifiers::from($request->getBody('email'), $request->getBody('login_name'));
 
-        $result = (new AccountInvitations())->invite($ids->email, $ids->loginName, self::actor());
+        $person = PersonChoice::fromInput($request->getBody('person_id'), $request->getBody('person'), $request->getBody('allow_duplicate'));
+
+        $result = (new AccountInvitations())->invite($ids->email, $ids->loginName, self::actor(), $person);
         $response->json(self::payload($result), 201);
+    }
+
+    /**
+     * Personensuche fuer Einladen und Umhaengen (`q`: Teile von Vor- und Nachname): hoechstens 20 Treffer mit "Konto ja/nein";
+     * Geburtsdatum und Klasse nur mit `students.view` ({@see PersonDirectory}).
+     */
+    public static function persons(Request $request, Response $response): void
+    {
+        $search = $request->getQuery('q', '');
+        if (!is_string($search)) {
+            throw new CodedException('invalid_request', 400, 'Bitte den Suchtext als Text angeben (q).');
+        }
+        $response->json(['persons' => (new PersonDirectory())->search(self::actor()->accountId, $search)]);
     }
 
     public static function reinvite(Request $request, Response $response): void
@@ -54,6 +74,7 @@ final class AccountsController
                 'login_name' => $result->loginName,
                 'status' => AccountStatus::Invited->value,
                 'invited_at' => $result->invitedAt,
+                'person' => $result->personId === null ? null : ((new AccountRepository())->persons([$result->publicUserId])[$result->publicUserId] ?? null),
             ],
             'invite_code' => $result->inviteCode,
             'invite_expires_at' => $result->inviteExpiresAt,

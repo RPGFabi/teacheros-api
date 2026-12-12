@@ -90,6 +90,22 @@ Schuladmins (Recht `accounts.view` bzw. `accounts.invite`, nicht die Rolle) verw
 - Einladen ohne E-Mail (Ticket #28): `{"login_name": "schueler.eins"}` legt ein Konto ohne E-Mail an. Erneut einladen eines Kontos ohne E-Mail liefert einen neuen Code und macht den vorigen ungültig. `invite_expires_at` (ISO 8601, UTC) nennt, bis wann die Einladung gilt; die API reicht es vom Anmeldedienst durch, ohne es zu speichern (`null`, wenn er keins nennt). Die Einladungskarte zeigt es als „gültig bis“.
 - Die Web-Seite zeigt den Code auf einer druckbaren Einladungskarte (10 × 3 cm, QR-Code auf `<Web-Origin>/einladung?code=…`, A4-Raster 2 × 9 über `@media print`). E2E: `tests/e2e/first-admin-invite.sh` spielt auch den Durchlauf per Anmeldename und Code durch (CLI und API, Anmeldedienst mit G6).
 
+## Konto und Person (Ticket #99, ADR 0009)
+
+Jedes Konto gehört zu genau einer Person (`accounts.person_id`, eindeutig, Fremdschlüssel auf `persons`); nur der Schuladmin hat keine. Eine Person hat höchstens ein Konto.
+
+| Endpunkt | Recht | Antwort |
+|---|---|---|
+| `POST /api/accounts/invitations` mit `person_id` **oder** `person: {first_name, last_name}` und optional `allow_duplicate` | `accounts.invite` | wie oben; `account.person` ist `{id, first_name, last_name}` |
+| `GET /api/persons?q=…` | `accounts.invite` oder `accounts.link_person` | `200 {"persons": [{id, first_name, last_name, has_account, details_visible, is_student, birth_date, class_name}]}`, höchstens 20; die letzten drei nur mit `students.view`, sonst `null` |
+| `POST /api/accounts/{id}/person` mit `person_id` oder `person` (+ `allow_duplicate`) | `accounts.link_person` und `accounts.view` | `200` mit der Lesesicht des Kontos; alle Sitzungen enden sofort (offener Aufruf `revoke_sessions`, falls der Anmeldedienst nicht erreichbar ist) |
+
+- Codes: `400 person_required`; `404 person_not_found`; `409 person_has_account`/`account_has_other_person`/`same_person`/`person_duplicate` (mit `candidates`, gleiche Form wie die Personensuche); beim Umhängen zusätzlich `403 self_person_change`/`schuladmin_required`, `409 schuladmin_protected`. `bin/invite-first-admin.php` lehnt ein Konto mit Person ab (`account_has_person`).
+- Person und Konto entstehen in einer Transaktion nach dem Anmeldedienst: Fällt er aus, bleibt keine Person zurück. Gleichzeitige Einladungen für dieselbe Person: eine gewinnt, die anderen bekommen `person_has_account`.
+- Audit: `account.invited` mit Kontext `person_id`, eine neue Person `person.created`; Umhängen `account.person_changed` mit `from_person_id` und `to_person_id`. Keine Namen im Audit.
+- Namen erscheinen in `GET /api/accounts` (`person`), im Kontodetail (`account.person`, dazu `person_action` mit `allowed`/`code`/`reason`), in `GET /api/me` (`account.person`) und in der Lehrkraft-Auswahl (`first_name`, `last_name`).
+- Zugriff auf die Daten der eigenen Person braucht Recht **und** Verknüpfung (`PersonAccess`); die Verknüpfung vergibt keine Rolle.
+
 ## Rollen im Web (Ticket #32)
 
 Lesender Teil der Rollenverwaltung (ADR 0002 B4, Nachtrag #11). Beide Endpunkte brauchen ein gültiges Token und **eines** der drei Verwaltungsrechte `roles.manage`, `roles.assign` oder `permissions.assign` (ein `roles.view` gibt es nicht); sonst `403 {"code": "forbidden"}`.

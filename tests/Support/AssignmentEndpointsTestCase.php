@@ -263,16 +263,16 @@ abstract class AssignmentEndpointsTestCase extends TestCase
     public function testDieLehrkraftDerAusgabeNenntNurKennungUndAnmeldenameKeineEmailKeinenKontostatus(): void
     {
         $created = $this->assign($this->teacherA);
-        $this->assertSame(['id' => $this->teacherA, 'login_name' => 'lehrkraft0'], $created['json'][$this->itemKey()]['teacher']);
+        $this->assertSame(['id' => $this->teacherA, 'login_name' => 'lehrkraft0', 'first_name' => null, 'last_name' => null], $created['json'][$this->itemKey()]['teacher']);
         $id = $created['json'][$this->itemKey()]['id'];
 
         $ended = $this->request('POST', $this->uri() . '/' . $id . '/end', ['ends_on' => '2090-12-18']);
-        $this->assertSame(['id' => $this->teacherA, 'login_name' => 'lehrkraft0'], $ended['json'][$this->itemKey()]['teacher']);
+        $this->assertSame(['id' => $this->teacherA, 'login_name' => 'lehrkraft0', 'first_name' => null, 'last_name' => null], $ended['json'][$this->itemKey()]['teacher']);
 
         foreach ([$this->admin, $this->viewer] as $sub) {
             $list = $this->list($sub);
             $this->assertSame(200, $list['status'], $list['body']);
-            $this->assertSame(['id' => $this->teacherA, 'login_name' => 'lehrkraft0'], $list['json'][$this->listKey()][0]['teacher'], $sub);
+            $this->assertSame(['id' => $this->teacherA, 'login_name' => 'lehrkraft0', 'first_name' => null, 'last_name' => null], $list['json'][$this->listKey()][0]['teacher'], $sub);
             $this->assertStringNotContainsString('example.test', $list['body'], 'keine E-Mail fuer reine Leser');
             $this->assertStringNotContainsString('"email"', $list['body']);
             $this->assertStringNotContainsString('"status":"active"', $list['body'], 'kein Kontostatus (der Status der Zuordnung ist ein anderer)');
@@ -351,7 +351,7 @@ abstract class AssignmentEndpointsTestCase extends TestCase
 
         $list = $this->listed();
         $this->assertSame($id, $list[0]['id']);
-        $this->assertSame(['id' => $this->teacherA, 'login_name' => 'lehrkraft0'], $list[0]['teacher'], 'bestehende Zuordnung bleibt sichtbar, ohne Kontostatus');
+        $this->assertSame(['id' => $this->teacherA, 'login_name' => 'lehrkraft0', 'first_name' => null, 'last_name' => null], $list[0]['teacher'], 'bestehende Zuordnung bleibt sichtbar, ohne Kontostatus');
         $this->assertSame(200, $this->post($this->uri() . '/' . $id . '/end', ['ends_on' => '2091-06-01'])['status'], 'Beenden geht weiter');
     }
 

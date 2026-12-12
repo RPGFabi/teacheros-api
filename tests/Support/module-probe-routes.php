@@ -308,6 +308,18 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
         ModuleGate::route(ModuleCatalog::CORE, [RequirePermission::for(PermissionCatalog::ACCOUNTS_VIEW)]),
     );
 
+    // Stellvertretend fuer #30 (Ticket #99): darf das angemeldete Konto das Recht `permission` an der Person `id` ausueben, weil es
+    // zu ihr gehoert? Ohne Recht an der Route: die Antwort sagt nur, was PersonAccess entscheidet.
+    $router->get(
+        '/api/test/person-access/:id',
+        static function (Request $request, Response $response): void {
+            $account = \TeacherOS\Shared\Security\AuthenticationMiddleware::current()->account->publicUserId;
+            $allowed = (new \TeacherOS\Shared\Security\PersonAccess())->allows($account, (string) $request->getParam('id'), (string) $request->getQuery('permission', ''));
+            $response->json(['allowed' => $allowed]);
+        },
+        ModuleGate::route(ModuleCatalog::CORE, []),
+    );
+
     // Inventar (Ticket #86): unter `observe` (Modulpruefung vor den Rechten) und, unter dem echten Modul, mit der Test-Uhr (TEST_TODAY).
     $inventory = new InventoryModule();
     InventoryRoutes::register($router, $inventory->services($points), ModuleCatalog::OBSERVE, '/api/test/observe-inventory');

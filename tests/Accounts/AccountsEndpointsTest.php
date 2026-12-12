@@ -25,6 +25,7 @@ final class AccountsEndpointsTest extends TestCase
     {
         $this->app = HttpTestApp::boot();
         $this->app->resetAccounts();
+        $this->app->resetStudents();
         $this->stub = AuthStub::start();
     }
 
@@ -44,9 +45,28 @@ final class AccountsEndpointsTest extends TestCase
         return $this->app->request($method, $uri, ['HTTP_AUTHORIZATION' => 'Bearer ' . TestTokens::access($sub)] + $this->stub->env(), $json);
     }
 
+    /** @var array<string,string> die Person je E-Mail bzw. Anmeldename, damit eine erneute Einladung dieselbe Person nennt */
+    private array $personFor = [];
+
+    private int $personNumber = 0;
+
+    /**
+     * Laedt ein. Ohne Angabe einer Person (Ticket #99) legt der Helfer eine neue mit eindeutigem Namen an; eine erneute Einladung
+     * derselben E-Mail (sonst desselben Anmeldenamens) nennt die Person der ersten.
+     */
     private function invite(array $body, string $sub = self::ADMIN): array
     {
-        return $this->call('POST', '/api/accounts/invitations', $body, $sub);
+        $identity = strtolower((string) ($body['email'] ?? $body['login_name'] ?? ''));
+        if (!array_key_exists('person', $body) && !array_key_exists('person_id', $body)) {
+            $body += isset($this->personFor[$identity])
+                ? ['person_id' => $this->personFor[$identity]]
+                : ['person' => ['first_name' => 'Test', 'last_name' => 'Person ' . ++$this->personNumber . ' ' . bin2hex(random_bytes(4))]];
+        }
+        $r = $this->call('POST', '/api/accounts/invitations', $body, $sub);
+        if ($r['status'] < 300 && isset($r['json']['account']['person']['id'])) {
+            $this->personFor[$identity] = $r['json']['account']['person']['id'];
+        }
+        return $r;
     }
 
     /** @return list<string> */
@@ -76,7 +96,7 @@ final class AccountsEndpointsTest extends TestCase
         $this->assertSame(200, $r['status']);
         $byId = array_column($r['json']['accounts'], null, 'id');
         $this->assertSame(
-            ['id' => self::ADMIN, 'email' => 'admin@schule.test', 'login_name' => 'admin@schule.test', 'status' => 'active', 'invited_at' => null, 'inactive_since' => null, 'login_sync_pending' => false],
+            ['id' => self::ADMIN, 'email' => 'admin@schule.test', 'login_name' => 'admin@schule.test', 'status' => 'active', 'invited_at' => null, 'inactive_since' => null, 'login_sync_pending' => false, 'person' => null],
             $byId[self::ADMIN],
         );
         $this->assertSame('invited', $byId[self::OTHER]['status']);
@@ -116,13 +136,15 @@ final class AccountsEndpointsTest extends TestCase
         $local = array_column($this->app->accounts(), null, 'public_user_id');
         $this->assertSame('invited', $local[$r['json']['account']['id']]['status']);
 
+        // Die Person entsteht mit dem Konto (Ticket #99); das Audit nennt nur Kennungen, keinen Namen.
         $audit = $this->app->auditLog();
-        $this->assertCount(1, $audit);
-        $this->assertSame('account.invited', $audit[0]['action']);
-        $this->assertSame('account', $audit[0]['actor_type']);
-        $this->assertSame(self::ADMIN, $audit[0]['actor_account_id']);
-        $this->assertSame($r['json']['account']['id'], $audit[0]['object_id']);
+        $this->assertSame(['person.created', 'account.invited'], array_column($audit, 'action'));
+        $this->assertSame('account', $audit[1]['actor_type']);
+        $this->assertSame(self::ADMIN, $audit[1]['actor_account_id']);
+        $this->assertSame($r['json']['account']['id'], $audit[1]['object_id']);
+        $this->assertSame(['person_id' => $r['json']['account']['person']['id']], json_decode($audit[1]['context'], true));
         $this->assertStringNotContainsString('neu@schule.test', json_encode($audit));
+        $this->assertStringNotContainsString('Test', json_encode($audit));
     }
 
     public function testEinladenMitEigenemAnmeldenamenSendetIhnAnDenAnmeldedienstUndSpeichertIhn(): void
@@ -180,7 +202,7 @@ final class AccountsEndpointsTest extends TestCase
         $local = array_column($this->app->accounts(), null, 'public_user_id')[self::OTHER];
         $this->assertNull($local['email']);
         $this->assertSame('schueler.eins', $local['login_name']);
-        $this->assertSame(['account.invited'], $this->auditActions());
+        $this->assertSame(['person.created', 'account.invited'], $this->auditActions());
         $this->assertStringNotContainsString('ABCD', json_encode([$this->app->accounts(), $this->app->auditLog()]), 'der Code wird nirgends gespeichert');
     }
 
@@ -225,7 +247,7 @@ final class AccountsEndpointsTest extends TestCase
         $this->assertSame(201, $second['status']);
         $this->assertSame($first['json']['account']['id'], $second['json']['account']['id']);
         $this->assertCount(2, $this->app->accounts());
-        $this->assertSame(['account.invited', 'account.reinvited'], $this->auditActions());
+        $this->assertSame(['person.created', 'account.invited', 'account.reinvited'], $this->auditActions());
     }
 
     public function testVergebenerAnmeldenameUndEmailGeben409OhneAnmeldedienstAufruf(): void
@@ -312,7 +334,7 @@ final class AccountsEndpointsTest extends TestCase
         $this->assertSame(self::OTHER, $r['json']['account']['id']);
         $this->assertSame('invited', $r['json']['account']['status']);
         $this->assertSame('invited', array_column($this->app->accounts(), null, 'public_user_id')[self::OTHER]['status']);
-        $this->assertSame(['account.invited'], $this->auditActions());
+        $this->assertSame(['person.created', 'account.invited'], $this->auditActions());
     }
 
     public function testAblaufdatumDerEinladungWirdDurchgereichtUndNirgendsGespeichert(): void
@@ -382,12 +404,14 @@ final class AccountsEndpointsTest extends TestCase
         $this->assertSame([502, 'auth_unavailable'], [$r['status'], $r['json']['code']]);
         $this->assertCount(1, $this->app->accounts());
         $this->assertSame([], $this->app->auditLog());
+        $this->assertSame([], $this->app->persons(), 'auch die neue Person entsteht nicht (Ticket #99)');
 
         $this->stub->calls(); // php -S bedient nacheinander: wartet, bis die verzoegerte Antwort ausgeliefert ist
-        $retry = $this->invite(['email' => 'neu@schule.test']);
+        $retry = $this->invite(['email' => 'neu@schule.test', 'person' => ['first_name' => 'Nora', 'last_name' => 'Neu']]);
         $this->assertSame(201, $retry['status']);
         $this->assertCount(2, $this->app->accounts());
-        $this->assertSame(['account.invited'], $this->auditActions());
+        $this->assertCount(1, $this->app->persons());
+        $this->assertSame(['person.created', 'account.invited'], $this->auditActions());
     }
 
     public function testErneutEinladenErneuertDieEinladungUndSchreibtAuditMitAkteur(): void

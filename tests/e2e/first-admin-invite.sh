@@ -147,14 +147,15 @@ code_of() { echo "$1" | grep -oE '[0-9A-Z]{4}(-[0-9A-Z]{4}){2,}$' | head -n 1; }
 cli="$(cd "$ROOT" && php bin/invite-first-admin.php --login-name=frau.zwei 2>&1)" && fail "zweiter Schuladmin darf nicht eingeladen werden: $cli"
 echo "$cli" | grep -q admin_exists || fail "zweiter Schuladmin: admin_exists erwartet: $cli"
 
-# 7b. Web-Weg: der Schuladmin laedt per API nur mit Anmeldename ein, laedt erneut ein; nur der neue Code gilt
+# 7b. Web-Weg: der Schuladmin laedt per API nur mit Anmeldename ein (mit neuer Person, Ticket #99), laedt erneut ein; nur der neue Code gilt
 inv() { curl -s -X POST "http://127.0.0.1:$API_PORT/api/accounts/invitations" -H "Authorization: Bearer $jwt" -H 'Content-Type: application/json' -d "$1"; }
-r1="$(inv '{"login_name":"schueler.eins"}')"
+r1="$(inv '{"login_name":"schueler.eins","person":{"first_name":"Fiktiv","last_name":"Schueler-Eins"}}')"
 id="$(json "$r1" account.id)"
 code1="$(json "$r1" invite_code)"
 [ -n "$id" ] && [ -n "$code1" ] || fail "Einladung per Anmeldename ohne Code: $r1"
 [ -n "$(json "$r1" invite_expires_at)" ] || fail "Einladung per Anmeldename ohne Ablaufdatum: $r1"
 [ "$(json "$r1" account.email)" = null ] || fail "Konto ohne E-Mail erwartet: $r1"
+[ "$(json "$r1" account.person.last_name)" = Schueler-Eins ] || fail "Konto ohne Person: $r1"
 r2="$(curl -s -X POST "http://127.0.0.1:$API_PORT/api/accounts/$id/reinvite" -H "Authorization: Bearer $jwt")"
 code2="$(json "$r2" invite_code)"
 [ -n "$code2" ] && [ "$code2" != "$code1" ] || fail "Erneut einladen muss einen neuen Code liefern: $r2"
@@ -165,7 +166,8 @@ jwt3="$(login_token schueler.eins "$PASSWORD")"
 me3="$(api_me "$jwt3")"
 [ "$(json "$me3" account.status)" = active ] || fail "Konto schueler.eins nicht aktiv: $me3"
 echo "$me3" | grep -q '"accounts.' && fail "schueler.eins darf keine Konten-Rechte haben: $me3"
-again="$(inv '{"login_name":"schueler.eins"}')"
+[ "$(json "$me3" account.person.first_name)" = Fiktiv ] || fail "/api/me nennt die Person nicht: $me3"
+again="$(inv '{"login_name":"schueler.eins","person":{"first_name":"Fiktiv","last_name":"Schueler-Eins"},"allow_duplicate":true}')"
 [ "$(json "$again" code)" = already_active ] || fail "aktives Konto erneut einladen muss already_active geben"
 
 # 7c. Der Code steht nirgends in der API-Datenbank

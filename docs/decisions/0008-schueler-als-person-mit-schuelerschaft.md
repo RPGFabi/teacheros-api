@@ -15,5 +15,5 @@ Für #19 führen wir eine allgemeine **Person** (dauerhafte ID, Name) und danebe
 ## Consequences
 
 - Wenn Lehrkräfte Personen bekommen, hängen die Lehrkraft-Zuordnungen aus ADR 0007 an dieselbe Personen-Tabelle; eine zweite Identität entsteht nicht.
-- Die Verknüpfung Konto ↔ Person ist nicht Teil von #19, sie kommt mit #29 (Kartendruck).
+- Die Verknüpfung Konto ↔ Person ist nicht Teil von #19; sie kam mit #99 (ADR 0009).
 - Rechte heißen fachlich nach der Funktion (`students.view`, `students.manage`), nicht nach der Person.

@@ -33,7 +33,11 @@ final class AccountAccessView
         if ($this->mayAdministerAccess($viewerId)) {
             $view += $this->accessSections($accountId, $viewerId);
         }
-        return $view + ['account_actions' => $this->accountActions($account, $viewerId)];
+        return $view + [
+            'account_actions' => $this->accountActions($account, $viewerId),
+            // Umhaengen auf eine andere Person (Ticket #99): ob der Betrachter es darf, sonst warum nicht.
+            'person_action' => ActionOutcome::of((new AccountPersonRules($this->accounts))->refusal($viewerId, $account)),
+        ];
     }
 
     /**
@@ -113,6 +117,8 @@ final class AccountAccessView
                 'login_sync_pending' => $account->openCall(DisableLoginCall::OPERATION) !== null,
                 'login_sync_error' => $account->openCall(DisableLoginCall::OPERATION)?->rejectionCode,
                 'open_calls' => $this->openCalls($account),
+                // Die Person des Kontos mit Namen (Ticket #99); null beim Schuladmin.
+                'person' => $this->accounts->persons([$account->publicUserId])[$account->publicUserId] ?? null,
             ];
         }
         return $data + ['mfa_required' => $account->mfaRequired];
