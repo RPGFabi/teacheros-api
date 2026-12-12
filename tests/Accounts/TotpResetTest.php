@@ -17,7 +17,6 @@ use TeacherOS\Tests\Support\TestTokens;
 final class TotpResetTest extends TestCase
 {
     private const ADMIN = '11111111-1111-4111-8111-111111111111';
-    private const ADMIN2 = '22222222-2222-4222-8222-222222222222';
     private const TARGET = '33333333-3333-4333-8333-333333333333';
     private const RESETTER = '44444444-4444-4444-8444-444444444444';
 
@@ -71,6 +70,8 @@ final class TotpResetTest extends TestCase
     private function meAfterBoundary(string $sub = self::TARGET): array
     {
         $this->app->ageSessionBoundary($sub);
+        // Der simulierte spaetere Request liegt auch nach der persistierten Wiederholungsfrist (#39).
+        $this->app->pdo()->prepare('UPDATE account_open_calls SET next_attempt_at = NOW() WHERE account_id = ?')->execute([$sub]);
         return $this->as($sub, 'GET', '/api/me', ['iat' => time() - 5]);
     }
 
@@ -259,6 +260,7 @@ final class TotpResetTest extends TestCase
         $this->scriptUnavailable();
         $this->reset();
         $this->stub->script('mfa-reset', ['status' => 400, 'body' => ['error' => 'x', 'code' => 'invalid_request_body']]);
+        $this->app->pdo()->prepare('UPDATE account_open_calls SET next_attempt_at = NOW() WHERE account_id = ?')->execute([self::TARGET]);
 
         $r = $this->meWithNewToken();
 
@@ -305,10 +307,10 @@ final class TotpResetTest extends TestCase
 
     public function testWiderrufUndZuruecksetzungHolenIhreAufrufeInFesterReihenfolgeNach(): void
     {
-        for ($i = 0; $i < 2; $i++) { // der Widerruf scheitert auch beim Nachholversuch, den die Zuruecksetzung anstoesst; der Lauf endet dann, bevor G1 drankommt
-            $this->stub->script('revoke-sessions', ['status' => 503, 'body' => []]);
-        }
+        $this->stub->script('revoke-sessions', ['status' => 503, 'body' => []]);
+        $this->stub->script('mfa-reset', ['status' => 503, 'body' => []]);
         $this->as(self::ADMIN, 'POST', '/api/accounts/' . self::TARGET . '/revoke-sessions');
+        // Der neue ausdrueckliche Auftrag versucht nur seine Operation; der bestehende Aufruf bleibt geplant.
         $this->reset();
         $this->assertSame(['revoke_sessions' => null, 'reset_totp' => null], $this->app->openCalls(self::TARGET));
 
@@ -316,7 +318,7 @@ final class TotpResetTest extends TestCase
 
         $this->assertSame([], $this->app->openCalls(self::TARGET));
         $this->assertSame(
-            ['/internal/users/revoke-sessions', '/internal/users/revoke-sessions', '/internal/users/revoke-sessions', '/internal/users/mfa-reset'],
+            ['/internal/users/revoke-sessions', '/internal/users/mfa-reset', '/internal/users/revoke-sessions', '/internal/users/mfa-reset'],
             array_column($this->stub->calls(), 'path')
         );
     }
@@ -361,24 +363,13 @@ final class TotpResetTest extends TestCase
     public function testNurFuerKontoseDessenRechteManAlleSelbstHatP2(): void
     {
         $this->resetter();
-        $this->app->assignRole(self::TARGET, 'schuladmin');
+        $this->app->grantPermission(self::TARGET, 'roles.manage');
 
         $r = $this->reset(self::TARGET, self::RESETTER);
 
         $this->assertSame([403, 'permission_not_held'], [$r['status'], $r['json']['code']]);
         $this->assertNull($this->boundary());
         $this->assertSame([], $this->stub->mfaResetCalls());
-    }
-
-    public function testEinSchuladminDarfEinenAnderenSchuladminZuruecksetzen(): void
-    {
-        $this->app->createAccount(self::ADMIN2, 'active');
-        $this->app->assignRole(self::ADMIN2, 'schuladmin');
-
-        $r = $this->reset(self::ADMIN2);
-
-        $this->assertSame(200, $r['status']);
-        $this->assertNotNull($this->boundary(self::ADMIN2));
     }
 
     public function testDasEigeneKontoIst409SelfTotpReset(): void
@@ -415,7 +406,7 @@ final class TotpResetTest extends TestCase
     public function testDieLesesichtNenntDieAktionMitErlaubnisOderBegruendung(): void
     {
         $this->resetter();
-        $this->app->assignRole(self::TARGET, 'schuladmin');
+        $this->app->assignRole(self::TARGET, 'admin');
 
         $admin = $this->as(self::ADMIN, 'GET', '/api/accounts/' . self::TARGET . '/access');
         $limited = $this->as(self::RESETTER, 'GET', '/api/accounts/' . self::TARGET . '/access');
@@ -423,7 +414,7 @@ final class TotpResetTest extends TestCase
 
         $find = static fn (array $r) => array_values(array_filter($r['json']['account_actions'], static fn ($a) => $a['action'] === 'reset_totp'))[0] ?? null;
         $this->assertSame(['action' => 'reset_totp', 'allowed' => true, 'code' => null, 'reason' => null], $find($admin));
-        $this->assertSame(['reset_totp', false, 'permission_not_held'], [$find($limited)['action'], $find($limited)['allowed'], $find($limited)['code']]);
+        $this->assertSame(['reset_totp', false, 'schuladmin_required'], [$find($limited)['action'], $find($limited)['allowed'], $find($limited)['code']]);
         $this->assertSame([false, 'self_totp_reset'], [$find($self)['allowed'], $find($self)['code']]);
     }
 

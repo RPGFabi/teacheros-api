@@ -51,12 +51,11 @@ enum AccountAction: string
      * Warum der Akteur die Aktion an $target nicht ausfuehren darf, sonst null; eine Quelle fuer Ausfuehrung und Lesesicht.
      *
      * @param string|null $actorId Konto des Akteurs; null = Betreiber (CLI)
-     * @param bool $lockAdmins true beim Ausfuehren in der Transaktion (P3 sperrt den Kreis der Schuladmins); false in der Lesesicht
      */
-    public function refusal(?string $actorId, Account $target, bool $lockAdmins = false): ?CodedException
+    public function refusal(?string $actorId, Account $target): ?CodedException
     {
         return match ($this) {
-            self::Deactivate => (new AccountDeactivationRules($actorId, $lockAdmins))->refusal($target),
+            self::Deactivate => (new AccountDeactivationRules($actorId))->refusal($target),
             self::Reactivate => (new AccountReactivationRules($actorId))->refusal($target),
             self::RevokeSessions => (new AccountRevocationRules($actorId))->refusal($target),
             self::ResetTotp => (new AccountTotpResetRules($actorId))->refusal($target),

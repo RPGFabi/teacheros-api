@@ -9,11 +9,12 @@ use Hoelzle\Permissions\UserPermissionService;
 /**
  * Rechte-Katalog: alle der Anwendung bekannten Rechte mit deutschem Namen und Gruppe.
  * Jedes Modul traegt hier spaeter seine eigenen Eintraege ein; ein Recht ohne Eintrag gibt es nicht.
- * Die Wildcard `*` der System-Rolle Schuladmin wird gegen diesen Katalog aufgeloest und verlaesst
+ * Die Wildcard `*` der System-Rollen Schuladmin und Admin wird gegen diesen Katalog aufgeloest und verlaesst
  * die API nie.
  */
 final class PermissionCatalog
 {
+    public const OPERATIONS_VIEW = 'operations.view';
     public const ACCOUNTS_VIEW = 'accounts.view';
     public const ACCOUNTS_INVITE = 'accounts.invite';
     public const ROLES_MANAGE = 'roles.manage';
@@ -22,6 +23,8 @@ final class PermissionCatalog
     public const ACCOUNTS_DEACTIVATE = 'accounts.deactivate';
     public const ACCOUNTS_REVOKE_SESSIONS = 'accounts.revoke_sessions';
     public const ACCOUNTS_RESET_MFA = 'accounts.reset_mfa';
+    /** Ein Konto auf eine andere Person umhaengen (Ticket #99); beim Einladen genuegt `accounts.invite`. */
+    public const ACCOUNTS_LINK_PERSON = 'accounts.link_person';
     public const SCHOOL_YEARS_VIEW = 'school_years.view';
     public const SCHOOL_YEARS_MANAGE = 'school_years.manage';
     public const CLASSES_VIEW = 'classes.view';
@@ -35,6 +38,8 @@ final class PermissionCatalog
     public const STUDENTS_VIEW = 'students.view';
     public const STUDENTS_MANAGE = 'students.manage';
     public const TEACHING_VIEW = 'teaching.view';
+    public const INVENTORY_VIEW = 'inventory.view';
+    public const INVENTORY_MANAGE = 'inventory.manage';
 
     /**
      * Die drei Verwaltungsrechte (ADR 0002 B4). Wer eines hat, darf Rollen, Rechte-Katalog und
@@ -51,14 +56,16 @@ final class PermissionCatalog
 
     /**
      * Wer ein Kontodetail lesen darf, zusaetzlich zu `accounts.view` (ADR 0002 B4, Review #12): eines der drei
-     * Verwaltungsrechte oder ein Konto-Recht (der Verwalter der Deaktivierung braucht die Lesesicht).
+     * Verwaltungsrechte oder ein Konto-Recht (der Verwalter der Deaktivierung braucht die Lesesicht), auch das Umhaengen auf eine
+     * andere Person (Ticket #99).
      */
-    public const ACCOUNT_DETAIL_READERS = [...self::ADMINISTRATION, ...self::ACCOUNT_ACTION_RIGHTS];
+    public const ACCOUNT_DETAIL_READERS = [...self::ADMINISTRATION, ...self::ACCOUNT_ACTION_RIGHTS, self::ACCOUNTS_LINK_PERSON];
 
     private const GROUP_ACCOUNTS = 'Konten';
     private const GROUP_ROLES = 'Rollen und Rechte';
     private const GROUP_MASTER_DATA = 'Stammdaten';
     private const GROUP_TEACHING = 'Unterricht';
+    private const GROUP_INVENTORY = 'Inventar';
 
     /**
      * Katalogreihenfolge = Anzeigereihenfolge.
@@ -68,11 +75,13 @@ final class PermissionCatalog
     public static function entries(): array
     {
         return [
+            ['key' => self::OPERATIONS_VIEW, 'name' => 'Betriebshinweise ansehen und erhalten', 'group' => 'Betrieb'],
             ['key' => self::ACCOUNTS_VIEW, 'name' => 'Konten ansehen', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ACCOUNTS_INVITE, 'name' => 'Konten einladen', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ACCOUNTS_DEACTIVATE, 'name' => 'Konten deaktivieren und reaktivieren', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ACCOUNTS_REVOKE_SESSIONS, 'name' => 'Sitzungen von Konten beenden', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ACCOUNTS_RESET_MFA, 'name' => 'TOTP von Konten zurücksetzen', 'group' => self::GROUP_ACCOUNTS],
+            ['key' => self::ACCOUNTS_LINK_PERSON, 'name' => 'Konten mit Personen verknüpfen', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ROLES_MANAGE, 'name' => 'Rollen verwalten', 'group' => self::GROUP_ROLES],
             ['key' => self::ROLES_ASSIGN, 'name' => 'Rollen vergeben und entziehen', 'group' => self::GROUP_ROLES],
             ['key' => self::PERMISSIONS_ASSIGN, 'name' => 'Einzelrechte vergeben und entziehen', 'group' => self::GROUP_ROLES],
@@ -89,6 +98,8 @@ final class PermissionCatalog
             ['key' => self::STUDENTS_VIEW, 'name' => 'Schüler/innen ansehen', 'group' => self::GROUP_MASTER_DATA],
             ['key' => self::STUDENTS_MANAGE, 'name' => 'Schüler/innen verwalten', 'group' => self::GROUP_MASTER_DATA],
             ['key' => self::TEACHING_VIEW, 'name' => 'Eigenen Unterricht einsehen', 'group' => self::GROUP_TEACHING],
+            ['key' => self::INVENTORY_VIEW, 'name' => 'Inventar ansehen', 'group' => self::GROUP_INVENTORY],
+            ['key' => self::INVENTORY_MANAGE, 'name' => 'Inventarbereiche verwalten', 'group' => self::GROUP_INVENTORY],
         ];
     }
 

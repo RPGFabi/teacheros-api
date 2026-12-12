@@ -11,6 +11,7 @@ use TeacherOS\Modules\ClassLeaders\ClassLeaderKind;
 use TeacherOS\Modules\ClassMemberships\ClassMemberships;
 use TeacherOS\Modules\Classes\Classes;
 use TeacherOS\Modules\Classes\ClassInput;
+use TeacherOS\Modules\Persons\PersonChoice;
 use TeacherOS\Modules\Persons\PersonName;
 use TeacherOS\Modules\Persons\Persons;
 use TeacherOS\Modules\SchoolYears\SchoolYears;
@@ -75,9 +76,12 @@ final class TestDataGenerator
         $invitations = new AccountInvitations();
         $access = new AccessAdministration();
         $teacherIds = [];
-        foreach ($plan->teachers as $loginName) {
-            // Ohne E-Mail: der normale Einladungsweg liefert einen Code und versendet keine Mail (ADR 0002 G6).
-            $invitation = $invitations->invite(null, $loginName, $actor);
+        foreach ($plan->teachers as $number => $loginName) {
+            // Ohne E-Mail: der normale Einladungsweg liefert einen Code und versendet keine Mail (ADR 0002 G6). Jedes Konto gehoert zu
+            // einer Person (Ticket #99), die mit der Einladung entsteht.
+            $name = $plan->teacherNames[$number];
+            $person = PersonChoice::create(PersonName::fromInput($name['first_name'], $name['last_name']), allowDuplicate: true);
+            $invitation = $invitations->invite(null, $loginName, $actor, $person);
             $access->assignRole($actor, $invitation->publicUserId, $teacherRole);
             $teacherIds[] = $invitation->publicUserId;
         }

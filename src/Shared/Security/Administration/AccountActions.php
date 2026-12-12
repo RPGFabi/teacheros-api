@@ -12,7 +12,6 @@ use TeacherOS\Shared\Security\AccountAction;
 use TeacherOS\Shared\Security\AccountRepository;
 use TeacherOS\Shared\Security\DisableLoginCall;
 use TeacherOS\Shared\Security\InactiveReason;
-use TeacherOS\Shared\Security\LastAdminGuard;
 use TeacherOS\Shared\Security\OpenCalls;
 use TeacherOS\Shared\Security\RevocationInitiator;
 use TeacherOS\Shared\Security\SessionEndingCall;
@@ -34,7 +33,12 @@ final class AccountActions
     ) {
     }
 
-    public function perform(Actor $actor, AccountAction $action, string $targetId, AuthServiceClient $authService): void
+    public function endLocalSessions(string $accountId): void
+    {
+        (new AccountRepository())->revokeSessions($accountId);
+    }
+
+    public function perform(Actor $actor, AccountAction $action, string $targetId, AuthServiceClient $authService, ?string $onlyOperation = null): void
     {
         match ($action) {
             AccountAction::Deactivate => $this->deactivate($actor, $targetId, $authService),
@@ -53,17 +57,16 @@ final class AccountActions
                 [],
                 precondition: static fn (Account $target) => $action->refusal($actor->accountId, $target),
             ),
-            AccountAction::ResyncLogin => $this->resync($actor, $targetId, $authService),
+            AccountAction::ResyncLogin => $this->resync($actor, $targetId, $authService, $onlyOperation),
         };
     }
 
     private function deactivate(Actor $actor, string $targetId, AuthServiceClient $authService): void
     {
         $this->transaction->run(function () use ($actor, $targetId): void {
-            LastAdminGuard::lockMutex();
             $target = (new AccountRepository())->lock($targetId);
 
-            AdministrationTransaction::refuse(AccountAction::Deactivate->refusal($actor->accountId, $target, lockAdmins: true));
+            AdministrationTransaction::refuse(AccountAction::Deactivate->refusal($actor->accountId, $target));
 
             (new AccountRepository())->deactivate($targetId, InactiveReason::AdminLocked);
             (new AccountRepository())->addOpenCall($targetId, DisableLoginCall::OPERATION);
@@ -84,6 +87,7 @@ final class AccountActions
             (new AccountRepository())->reactivate($targetId);
             $this->audit->record($actor, self::auditActionOf(AccountAction::Reactivate), 'account', $targetId, []);
         });
+        (new \TeacherOS\Shared\Outbox\OutboxRepository())->clearIfResolved();
     }
 
     /** Aktion des Audit-Eintrags; fuer Aktionen ohne Audit-Eintrag (den Abgleich) ein Fehler statt eines leeren Eintrags. */
@@ -97,12 +101,12 @@ final class AccountActions
      * aber {@see AccountAction::refusal()} verlangt ein Konto: ein fehlendes Konto (404 kommt vom Abgleich selbst) wird deshalb nicht
      * vorab mit 403 abgelehnt, sondern bleibt 404; der Abgleich sperrt das Konto selbst.
      */
-    private function resync(Actor $actor, string $targetId, AuthServiceClient $authService): void
+    private function resync(Actor $actor, string $targetId, AuthServiceClient $authService, ?string $onlyOperation = null): void
     {
         $target = (new AccountRepository())->findByPublicUserId($targetId);
         if ($target !== null) {
             AdministrationTransaction::refuse(AccountAction::ResyncLogin->refusal($actor->accountId, $target));
         }
-        (new OpenCalls($authService))->resync($targetId);
+        (new OpenCalls($authService))->resync($targetId, $onlyOperation);
     }
 }

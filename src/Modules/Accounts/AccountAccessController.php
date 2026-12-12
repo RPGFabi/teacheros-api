@@ -6,6 +6,7 @@ namespace TeacherOS\Modules\Accounts;
 
 use Hoelzle\Core\Routing\Request;
 use Hoelzle\Core\Routing\Response;
+use TeacherOS\Modules\Persons\PersonChoice;
 use TeacherOS\Shared\Audit\Actor;
 use TeacherOS\Shared\Exceptions\CodedException;
 use TeacherOS\Shared\Security\AccessAdministration;
@@ -59,6 +60,19 @@ final class AccountAccessController
         return static function (Request $request, Response $response) use ($action): void {
             self::change($request, $response, fn (Actor $actor, string $accountId) => (new AccessAdministration())->performAccountAction($actor, $action, $accountId));
         };
+    }
+
+    /**
+     * `POST /api/accounts/:id/person` mit `person_id` oder `person` und `allow_duplicate` (Ticket #99): haengt das Konto auf eine
+     * andere Person um und beendet alle seine Sitzungen ({@see AccountPersonLinks}). Scheitert nur das Unterrichten des Anmeldedienstes,
+     * ist die Antwort 200 und `account.open_calls` nennt `revoke_sessions`.
+     */
+    public static function changePerson(Request $request, Response $response): void
+    {
+        $person = PersonChoice::fromInput($request->getBody('person_id'), $request->getBody('person'), $request->getBody('allow_duplicate'));
+        self::change($request, $response, static function (Actor $actor, string $accountId) use ($person): void {
+            (new AccountPersonLinks())->change($actor, $accountId, $person);
+        });
     }
 
     private static function changeRole(Request $request, Response $response, string $roleId, RoleAssignmentAction $action): void

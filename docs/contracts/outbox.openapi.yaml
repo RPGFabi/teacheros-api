@@ -1,0 +1,95 @@
+openapi: 3.0.3
+info:
+  title: TeacherOS Betriebshinweise
+  version: 1.0.0
+security:
+  - bearerAuth: []
+paths:
+  /api/operations/outbox:
+    get:
+      summary: Offene Abgleiche mit dem Anmeldedienst
+      description: Erfordert operations.view; Anmeldung, aktives Konto und MFA werden wie bei allen Fachrouten geprüft.
+      responses:
+        '200':
+          description: Aktueller Stand der Schulinstanz
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Response'
+        '401':
+          description: Nicht angemeldet oder Sitzungen widerrufen
+        '403':
+          description: Fehlendes Recht oder MFA erforderlich
+  /api/operations/outbox/{id}/{operation}/retry:
+    post:
+      summary: Genau einen offenen Aufruf ausdrücklich erneut versuchen
+      description: Zusätzlich operations.view, accounts.view und bestehende Kontenaktionsrechte; für MFA eines der Verwaltungsrechte. Das reine Leserecht genügt nicht.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: operation
+          required: true
+          schema: { $ref: '#/components/schemas/Operation' }
+      responses:
+        '200':
+          description: Aktuelle Übersicht nach bestätigtem Versuch
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Response' }
+        '400':
+          description: Unbekannter Aufruf
+        '401':
+          description: Nicht angemeldet oder Sitzungen widerrufen
+        '403':
+          description: Fehlendes Recht oder MFA erforderlich
+        '404':
+          description: Konto nicht vorhanden oder fachliche Ablehnung des Anmeldedienstes
+        '409':
+          description: Kein passender Abgleich offen oder fachliche Ablehnung
+        '502':
+          description: Anmeldedienst nicht erreichbar; Auftrag bleibt offen
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Operation:
+      type: string
+      enum: [disable_login, revoke_sessions, reset_totp, mfa_requirement]
+    Response:
+      type: object
+      required: [outbox]
+      properties:
+        outbox:
+          type: object
+          required: [warning, events, worker, worker_failed, mail_delivery_failed]
+          properties:
+            warning: { type: boolean }
+            worker_failed: { type: boolean }
+            mail_delivery_failed: { type: boolean }
+            worker:
+              type: object
+              properties:
+                last_started_at: { type: string, format: date-time, nullable: true }
+                last_finished_at: { type: string, format: date-time, nullable: true }
+            events:
+              type: array
+              items:
+                type: object
+                required: [account_id, account_name, operation, attempts, paused, rejection_code, first_failed_at, last_attempt_at, next_attempt_at, retry_allowed]
+                properties:
+                  account_id: { type: string, format: uuid }
+                  account_name:
+                    type: string
+                    nullable: true
+                    description: Nur mit accounts.view, sonst null.
+                  operation: { $ref: '#/components/schemas/Operation' }
+                  attempts: { type: integer, minimum: 0 }
+                  paused: { type: boolean }
+                  rejection_code: { type: string, nullable: true }
+                  first_failed_at: { type: string, format: date-time, nullable: true }
+                  last_attempt_at: { type: string, format: date-time, nullable: true }
+                  next_attempt_at: { type: string, format: date-time, nullable: true }
+                  retry_allowed: { type: boolean }

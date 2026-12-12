@@ -6,18 +6,19 @@ namespace TeacherOS\Shared\Security\Administration;
 
 use TeacherOS\Shared\Audit\Actor;
 use TeacherOS\Shared\Audit\AuditLog;
+use TeacherOS\Shared\Exceptions\CodedException;
 use TeacherOS\Shared\Security\AccountRepository;
-use TeacherOS\Shared\Security\LastAdminGuard;
 use TeacherOS\Shared\Security\MfaRequirement;
 use TeacherOS\Shared\Security\PermissionCatalog;
 use TeacherOS\Shared\Security\RoleAssignmentAction;
 use TeacherOS\Shared\Security\RoleAssignmentRules;
 use TeacherOS\Shared\Security\RoleOverview;
+use TeacherOS\Shared\Security\SchuladminAccount;
 use TeacherOS\Shared\Security\StandardRoles;
 
 /**
- * Zuweisung von Rollen an Konten (Tickets #34, #35): die erste Schuladmin-Rolle, einzeln vergeben und entziehen, alles
- * entziehen, und P3 als eigene Pruefung. Regeln: {@see RoleAssignmentRules}, {@see LastAdminGuard}.
+ * Zuweisung von Rollen an Konten (Tickets #34, #98): die Rolle des Schuladmin-Kontos (nur CLI), einzeln vergeben und entziehen,
+ * alles entziehen. Regeln: {@see RoleAssignmentRules}, {@see SchuladminAccount}.
  * Nur ueber {@see \TeacherOS\Shared\Security\AccessAdministration} aufrufen.
  *
  * @internal
@@ -30,22 +31,28 @@ final class RoleAssignments
     ) {
     }
 
-    public function grantInitialAdmin(string $publicUserId, Actor $actor): void
+    public function grantSchuladmin(string $publicUserId, Actor $actor): void
     {
-        $service = PermissionCatalog::service();
-        $roleId = $service->ensureSystemRole(StandardRoles::SCHULADMIN, 'Schuladmin');
-        if (in_array($roleId, $service->getUserAccess($publicUserId)['role_ids'], true)) {
-            return;
-        }
-        $service->assignRole($publicUserId, $roleId);
-        MfaRequirement::recomputeFor([$publicUserId]);
-        $this->audit->record($actor, AuditLog::ROLE_ASSIGNED, 'account', $publicUserId, ['role' => StandardRoles::SCHULADMIN, 'name' => 'Schuladmin']);
+        $this->transaction->run(function () use ($publicUserId, $actor): void {
+            SchuladminAccount::lockMutex();
+            $holders = (new SchuladminAccount())->ids();
+            if (in_array($publicUserId, $holders, true)) {
+                return;
+            }
+            if ($holders !== []) {
+                throw new CodedException('admin_exists', 409, 'Es gibt schon ein Schuladmin-Konto.');
+            }
+            $service = PermissionCatalog::service();
+            $service->assignRole($publicUserId, $service->ensureSystemRole(StandardRoles::SCHULADMIN, 'Schuladmin'));
+            MfaRequirement::recomputeFor([$publicUserId]);
+            $this->audit->record($actor, AuditLog::ROLE_ASSIGNED, 'account', $publicUserId, ['role' => StandardRoles::SCHULADMIN, 'name' => 'Schuladmin']);
+        });
     }
 
     public function revokeAll(string $publicUserId, Actor $actor): void
     {
         $this->transaction->run(function () use ($publicUserId, $actor): void {
-            $this->ensureAdminRemains([$publicUserId]);
+            SchuladminAccount::lockMutex();
             $service = PermissionCatalog::service();
             $access = $service->getUserAccess($publicUserId);
             if ($access['role_ids'] === [] && $access['overrides'] === []) {
@@ -66,15 +73,14 @@ final class RoleAssignments
     public function change(Actor $actor, string $targetId, string $roleId, RoleAssignmentAction $action): void
     {
         $this->transaction->run(function () use ($actor, $targetId, $roleId, $action): void {
-            // Zuerst die Rolle sperren: fuer Schuladmin ist das der Mutex von P3 ({@see LastAdminGuard}). Die Reihenfolge
-            // Rolle, dann Zielkonto gilt fuer Vergeben und Entziehen, damit sich zwei Admins nicht gegenseitig verklemmen.
+            // Die Reihenfolge Rolle, dann Zielkonto gilt fuer Vergeben und Entziehen, damit sich zwei Verwalter nicht gegenseitig verklemmen.
             AdministrationTransaction::lockRole($roleId);
             // Sperre auf dem Zielkonto: gleichzeitige Aenderungen desselben Kontos laufen nacheinander.
             (new AccountRepository())->lock($targetId);
             $roles = (new RoleOverview())->byId();
             $role = $roles[$roleId];
 
-            AdministrationTransaction::refuse((new RoleAssignmentRules($actor->accountId, $roles, lockAdmins: true))->refusal($targetId, $role, $action));
+            AdministrationTransaction::refuse((new RoleAssignmentRules($actor->accountId, $roles))->refusal($targetId, $role, $action));
 
             $service = PermissionCatalog::service();
             $access = $service->getUserAccess($targetId);
@@ -88,14 +94,6 @@ final class RoleAssignments
             };
             MfaRequirement::recomputeFor([$targetId]);
             $this->audit->record($actor, $action->auditAction(), 'account', $targetId, $role->auditContext());
-        });
-    }
-
-    /** @param list<string> $leavingIds */
-    public function ensureAdminRemains(array $leavingIds): void
-    {
-        $this->transaction->run(function () use ($leavingIds): void {
-            AdministrationTransaction::refuse((new LastAdminGuard())->refusal($leavingIds, true));
         });
     }
 }

@@ -128,6 +128,8 @@ final class HttpTestApp
         $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_teaching_group_class_blocks` (`teaching_group_id` char(36) NOT NULL, `class_id` char(36) NOT NULL, PRIMARY KEY (`teaching_group_id`, `class_id`))');
         // Ebenso fuer die Test-Verknuepfung von Schueler/innen (Ticket #72), wie sie spaeter die Mitgliedschaften melden.
         $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_student_links` (`student_id` char(36) NOT NULL PRIMARY KEY)');
+        // Ebenso fuer die Test-Verknuepfung von Einzelstuecken des Inventars (Ticket #86), wie sie spaeter Schaeden und Ausleihen melden.
+        $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_item_links` (`item_id` char(36) NOT NULL PRIMARY KEY)');
         // Ebenso fuer die Test-Pruefung der Schuljahre: welche Aktion (update/delete) an welchem Schuljahr gesperrt ist.
         $this->pdo()->exec('CREATE TABLE IF NOT EXISTS `test_school_year_blocks` (`school_year_id` char(36) NOT NULL, `action` varchar(10) NOT NULL, PRIMARY KEY (`school_year_id`, `action`))');
     }
@@ -217,13 +219,29 @@ final class HttpTestApp
     /** Entfernt alle Schueler/innen (Testaufbau). */
     public function resetStudents(): void
     {
+        $this->resetLoans();
         $this->pdo()->exec('DELETE FROM `teaching_group_memberships`');
         $this->pdo()->exec('DELETE FROM `class_memberships`');
         $this->pdo()->exec('DELETE FROM `test_student_links`');
         $this->pdo()->exec('DELETE FROM `student_leaves`');
         $this->pdo()->exec('DELETE FROM `student_imports`');
         $this->pdo()->exec('DELETE FROM `students`');
+        // Konten haengen an Personen (Ticket #99); der Fremdschluessel liesse die Personen sonst nicht los.
+        $this->pdo()->exec('UPDATE `accounts` SET `person_id` = NULL');
         $this->pdo()->exec('DELETE FROM `persons`');
+    }
+
+    /** Legt eine Person ohne Schuelerschaft direkt an (Testaufbau). */
+    public function createPerson(string $id, string $firstName, string $lastName, ?string $birthDate = null): void
+    {
+        $this->pdo()->prepare('INSERT INTO `persons` (`id`, `first_name`, `last_name`, `birth_date`, `name_key`) VALUES (?, ?, ?, ?, ?)')
+            ->execute([$id, $firstName, $lastName, $birthDate, mb_strtolower($firstName) . "\n" . mb_strtolower($lastName)]);
+    }
+
+    /** Verknuepft ein Konto direkt mit einer Person (Testaufbau, nicht der fachliche Weg). */
+    public function linkAccountToPerson(string $publicUserId, string $personId): void
+    {
+        $this->pdo()->prepare('UPDATE `accounts` SET `person_id` = ? WHERE `public_user_id` = ?')->execute([$personId, $publicUserId]);
     }
 
     /** Verknuepft eine Schueler/in mit der Test-Verknuepfung (stellvertretend fuer die Mitgliedschaften der Folge-Tickets). */
@@ -350,6 +368,23 @@ final class HttpTestApp
         return $this->pdo()->query('SELECT * FROM `school_years` ORDER BY `starts_on`')->fetchAll(\PDO::FETCH_ASSOC);
     }
 
+    /** Entfernt alles Inventar (Testaufbau) und setzt die Nummernreihe auf den Anfang zurueck: die erste Nummer ist danach 10000007. */
+    public function resetInventory(): void
+    {
+        $this->resetLoans();
+        foreach (['inventory_damages', 'inventory_stock_entries', 'inventory_stocks', 'inventory_copy_batches', 'inventory_copies', 'inventory_book_titles', 'inventory_item_events', 'inventory_items', 'test_item_links', 'inventory_numbers', 'inventory_storage_locations', 'inventory_area_managers', 'inventory_area_selected', 'inventory_areas'] as $table) {
+            $this->pdo()->exec("DELETE FROM `{$table}`");
+        }
+        $this->pdo()->exec('UPDATE `inventory_number_series` SET `next_sequence` = 1000000');
+    }
+
+    /** Entfernt alle Buchausleihen samt den Schaeden, die an ihnen haengen (Ticket #89): sie haengen per Fremdschluessel an Schueler/innen und Exemplaren. */
+    public function resetLoans(): void
+    {
+        $this->pdo()->exec('DELETE FROM `inventory_damages` WHERE `loan_id` IS NOT NULL');
+        $this->pdo()->exec('DELETE FROM `inventory_loans`');
+    }
+
     /** Entfernt alle Modulfreigaben (Testaufbau): danach ist nur `core` aktiv. */
     public function resetModules(): void
     {
@@ -437,11 +472,29 @@ final class HttpTestApp
      */
     public function cli(string $script, array $args = [], array $env = []): array
     {
-        $full = array_merge(getenv(), $this->env(), $env);
-        $p = proc_open([PHP_BINARY, $this->root . '/' . $script, ...$args], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $this->root, $full);
-        $out = stream_get_contents($pipes[1]);
-        $err = stream_get_contents($pipes[2]);
-        return ['code' => proc_close($p), 'out' => $out, 'err' => $err];
+        return $this->cliConcurrently([[$script, $args, $env]])[0];
+    }
+
+    /**
+     * Startet mehrere CLI-Aufrufe gleichzeitig ({@see self::cli()}) und wartet auf alle.
+     *
+     * @param list<array{0:string, 1:list<string>, 2:array<string,string>}> $calls je [Skript, Argumente, Umgebung]
+     * @return list<array{code:int, out:string, err:string}>
+     */
+    public function cliConcurrently(array $calls): array
+    {
+        $running = array_map(function (array $call): array {
+            [$script, $args, $env] = $call;
+            $full = array_merge(getenv(), $this->env(), $env);
+            $p = proc_open([PHP_BINARY, $this->root . '/' . $script, ...$args], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $this->root, $full);
+            return [$p, $pipes];
+        }, $calls);
+        return array_map(static function (array $process): array {
+            [$p, $pipes] = $process;
+            $out = stream_get_contents($pipes[1]);
+            $err = stream_get_contents($pipes[2]);
+            return ['code' => proc_close($p), 'out' => $out, 'err' => $err];
+        }, $running);
     }
 
     /**

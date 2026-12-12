@@ -144,7 +144,7 @@ final class TeacherAssignmentsEndpointsTest extends AssignmentEndpointsTestCase
     public function testKeineStandardrolleHatDasRechtVoreingestellt(): void
     {
         foreach ($this->request('GET', '/api/roles')['json']['roles'] as $role) {
-            if ($role['key'] !== 'schuladmin') {
+            if (!in_array($role['key'], ['schuladmin', 'admin'], true)) {
                 $this->assertNotContains('teacher_assignments.manage', $role['permissions'], $role['key']);
             }
         }
@@ -163,9 +163,9 @@ final class TeacherAssignmentsEndpointsTest extends AssignmentEndpointsTestCase
         $this->assertSame(200, $r['status'], $r['body']);
         $this->assertSame(
             [
-                ['id' => $this->teacherA, 'login_name' => 'lehrkraft0', 'email' => 'lehrkraft0@example.test', 'status' => 'active'],
-                ['id' => $this->teacherB, 'login_name' => 'lehrkraft1', 'email' => 'lehrkraft1@example.test', 'status' => 'active'],
-                ['id' => $this->teacherC, 'login_name' => 'lehrkraft2', 'email' => 'lehrkraft2@example.test', 'status' => 'active'],
+                ['id' => $this->teacherA, 'login_name' => 'lehrkraft0', 'email' => 'lehrkraft0@example.test', 'status' => 'active', 'first_name' => null, 'last_name' => null],
+                ['id' => $this->teacherB, 'login_name' => 'lehrkraft1', 'email' => 'lehrkraft1@example.test', 'status' => 'active', 'first_name' => null, 'last_name' => null],
+                ['id' => $this->teacherC, 'login_name' => 'lehrkraft2', 'email' => 'lehrkraft2@example.test', 'status' => 'active', 'first_name' => null, 'last_name' => null],
             ],
             $r['json']['teachers'],
         );
@@ -189,10 +189,10 @@ final class TeacherAssignmentsEndpointsTest extends AssignmentEndpointsTestCase
         $this->assertSame(200, $r['status'], $r['body']);
         $this->assertSame(
             [
-                ['id' => $invited, 'login_name' => 'eingeladen', 'email' => 'eingeladen@example.test', 'status' => 'invited'],
-                ['id' => $this->teacherA, 'login_name' => 'lehrkraft0', 'email' => 'lehrkraft0@example.test', 'status' => 'active'],
-                ['id' => $this->teacherB, 'login_name' => 'lehrkraft1', 'email' => 'lehrkraft1@example.test', 'status' => 'active'],
-                ['id' => $this->teacherC, 'login_name' => 'lehrkraft2', 'email' => 'lehrkraft2@example.test', 'status' => 'active'],
+                ['id' => $invited, 'login_name' => 'eingeladen', 'email' => 'eingeladen@example.test', 'status' => 'invited', 'first_name' => null, 'last_name' => null],
+                ['id' => $this->teacherA, 'login_name' => 'lehrkraft0', 'email' => 'lehrkraft0@example.test', 'status' => 'active', 'first_name' => null, 'last_name' => null],
+                ['id' => $this->teacherB, 'login_name' => 'lehrkraft1', 'email' => 'lehrkraft1@example.test', 'status' => 'active', 'first_name' => null, 'last_name' => null],
+                ['id' => $this->teacherC, 'login_name' => 'lehrkraft2', 'email' => 'lehrkraft2@example.test', 'status' => 'active', 'first_name' => null, 'last_name' => null],
             ],
             $r['json']['teachers'],
         );

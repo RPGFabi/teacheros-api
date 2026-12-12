@@ -10,7 +10,7 @@ use TeacherOS\Shared\Exceptions\CodedException;
 /** Liest Konten bei jedem Aufruf frisch aus der Datenbank (kein Cache, ADR 0002 B1). */
 final class AccountRepository
 {
-    private const COLUMNS = '`public_user_id`, `status`, `mfa_required`, `email`, `login_name`, `inactive_reason`,
+    private const COLUMNS = '`public_user_id`, `status`, `mfa_required`, `email`, `login_name`, `inactive_reason`, `person_id`,
         UNIX_TIMESTAMP(`sessions_valid_after`) AS sessions_valid_after_ts, UNIX_TIMESTAMP(`inactive_since`) AS inactive_since_ts';
 
     public function findByPublicUserId(string $publicUserId): ?Account
@@ -48,16 +48,18 @@ final class AccountRepository
      * Alle Konten fuer die Kontenliste, aelteste zuerst. `invited_at` als ISO-8601 (UTC) oder null.
      *
      * Deaktivierte Konten tragen zusaetzlich `inactive_since` (ISO-8601, UTC), sonst null, und `login_sync_pending`
-     * ("Abgleich offen" der Sperre, Ticket #42; nur bei deaktivierten Konten true).
+     * ("Abgleich offen" der Sperre, Ticket #42; nur bei deaktivierten Konten true). `person` ist die Person des Kontos mit Namen
+     * (Ticket #99), null beim Schuladmin.
      *
-     * @return list<array{id:string,email:?string,login_name:string,status:string,invited_at:?string,inactive_since:?string,login_sync_pending:bool}>
+     * @return list<array{id:string,email:?string,login_name:string,status:string,invited_at:?string,inactive_since:?string,login_sync_pending:bool,person:?array{id:string,first_name:string,last_name:string}}>
      */
     public function listAll(): array
     {
         $rows = DB::getInstance()->prepare(
-            'SELECT `public_user_id`, `email`, `login_name`, `status`, UNIX_TIMESTAMP(`invited_at`) AS invited_ts, UNIX_TIMESTAMP(`inactive_since`) AS inactive_ts,
-                EXISTS (SELECT 1 FROM `account_open_calls` c WHERE c.`account_id` = `accounts`.`public_user_id` AND c.`operation` = :disable_login) AS login_sync_pending
-             FROM `accounts` ORDER BY `id`'
+            'SELECT a.`public_user_id`, a.`email`, a.`login_name`, a.`status`, UNIX_TIMESTAMP(a.`invited_at`) AS invited_ts, UNIX_TIMESTAMP(a.`inactive_since`) AS inactive_ts,
+                EXISTS (SELECT 1 FROM `account_open_calls` c WHERE c.`account_id` = a.`public_user_id` AND c.`operation` = :disable_login) AS login_sync_pending,
+                p.`id` AS person_id, p.`first_name`, p.`last_name`
+             FROM `accounts` a LEFT JOIN `persons` p ON p.`id` = a.`person_id` ORDER BY a.`id`'
         );
         $rows->execute(['disable_login' => DisableLoginCall::OPERATION]);
         $rows = $rows->fetchAll();
@@ -69,6 +71,7 @@ final class AccountRepository
             'invited_at' => $r['invited_ts'] === null ? null : gmdate('c', (int) $r['invited_ts']),
             'inactive_since' => $r['status'] === AccountStatus::Inactive->value && $r['inactive_ts'] !== null ? gmdate('c', (int) $r['inactive_ts']) : null,
             'login_sync_pending' => $r['status'] === AccountStatus::Inactive->value && (bool) $r['login_sync_pending'],
+            'person' => self::person($r),
         ], $rows);
     }
 
@@ -81,13 +84,17 @@ final class AccountRepository
         return $ts === false || $ts === null ? null : gmdate('c', (int) $ts);
     }
 
-    /** Legt ein Konto an. Ohne Anmeldenamen gilt die E-Mail, sonst die public_user_id (Entwickler-Skript). */
-    public function create(string $publicUserId, AccountStatus $status = AccountStatus::Invited, ?string $email = null, ?string $loginName = null): void
+    /**
+     * Legt ein Konto an. Ohne Anmeldenamen gilt die E-Mail, sonst die public_user_id (Entwickler-Skript). $personId verknuepft es mit
+     * seiner Person (Ticket #99); hat die Person schon ein Konto, lehnt die Datenbank ab (`uq_accounts_person`).
+     */
+    public function create(string $publicUserId, AccountStatus $status = AccountStatus::Invited, ?string $email = null, ?string $loginName = null, ?string $personId = null): void
     {
         DB::getInstance()->prepare(
-            'INSERT INTO `accounts` (`public_user_id`, `status`, `email`, `login_name`, `invited_at`)
-             VALUES (:id, :status, :email, :login_name, IF(:status2 = :invited, CURRENT_TIMESTAMP, NULL))'
+            'INSERT INTO `accounts` (`public_user_id`, `status`, `email`, `login_name`, `invited_at`, `person_id`)
+             VALUES (:id, :status, :email, :login_name, IF(:status2 = :invited, CURRENT_TIMESTAMP, NULL), :person)'
         )->execute([
+            'person' => $personId,
             'id' => $publicUserId,
             'status' => $status->value,
             'status2' => $status->value,
@@ -168,7 +175,7 @@ final class AccountRepository
     public function addOpenCall(string $publicUserId, string $operation): void
     {
         DB::getInstance()->prepare(
-            'INSERT INTO `account_open_calls` (`account_id`, `operation`) VALUES (:id, :operation) ON DUPLICATE KEY UPDATE `rejection_code` = NULL'
+            'INSERT INTO `account_open_calls` (`account_id`, `operation`) VALUES (:id, :operation) ON DUPLICATE KEY UPDATE `rejection_code` = NULL, attempts = 0, first_failed_at = NULL, last_attempt_at = NULL, next_attempt_at = NULL, paused = 0'
         )->execute(['id' => $publicUserId, 'operation' => $operation]);
     }
 
@@ -194,15 +201,76 @@ final class AccountRepository
         return array_map(static fn (array $r) => new OpenCall($r['operation'], $r['rejection_code']), $stmt->fetchAll());
     }
 
+    /** Die Kennung des Kontos, das zur Person gehoert, oder null (ohne Sperre). */
+    public function findByPerson(string $personId): ?string
+    {
+        $stmt = DB::getInstance()->prepare('SELECT `public_user_id` FROM `accounts` WHERE `person_id` = :person');
+        $stmt->execute(['person' => $personId]);
+        $id = $stmt->fetchColumn();
+        return $id === false ? null : (string) $id;
+    }
+
+    /**
+     * Die Kennung des Kontos, das zur Person gehoert, oder null. Innerhalb einer Transaktion ist der Indexeintrag bis zum Ende gesperrt
+     * (`FOR UPDATE`): Bis dahin haengt sich kein anderes Konto an diese Person.
+     */
+    public function lockByPerson(string $personId): ?string
+    {
+        $stmt = DB::getInstance()->prepare('SELECT `public_user_id` FROM `accounts` WHERE `person_id` = :person FOR UPDATE');
+        $stmt->execute(['person' => $personId]);
+        $id = $stmt->fetchColumn();
+        return $id === false ? null : (string) $id;
+    }
+
+    /** Verknuepft das Konto mit der Person (Ticket #99). Der Aufrufer prueft die Regeln und sperrt in seiner Transaktion. */
+    public function setPerson(string $publicUserId, string $personId): void
+    {
+        DB::getInstance()->prepare('UPDATE `accounts` SET `person_id` = :person WHERE `public_user_id` = :id')
+            ->execute(['id' => $publicUserId, 'person' => $personId]);
+    }
+
+    /**
+     * Die Personen (Kennung, Vor- und Nachname) der Konten mit diesen Kennungen; Konten ohne Person und unbekannte fehlen.
+     *
+     * @param list<string> $publicUserIds
+     * @return array<string,array{id:string,first_name:string,last_name:string}> nach Kontokennung
+     */
+    public function persons(array $publicUserIds): array
+    {
+        if ($publicUserIds === []) {
+            return [];
+        }
+        $stmt = DB::getInstance()->prepare(
+            'SELECT a.`public_user_id`, p.`id` AS person_id, p.`first_name`, p.`last_name` FROM `accounts` a JOIN `persons` p ON p.`id` = a.`person_id`
+             WHERE a.`public_user_id` IN (' . implode(',', array_fill(0, count($publicUserIds), '?')) . ')'
+        );
+        $stmt->execute(array_values($publicUserIds));
+        $persons = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $persons[$r['public_user_id']] = self::person($r);
+        }
+        return $persons;
+    }
+
+    /** @param array<string,mixed> $r Zeile mit `person_id`, `first_name`, `last_name` (aus einem Join) */
+    private static function person(array $r): ?array
+    {
+        return $r['person_id'] === null ? null : ['id' => $r['person_id'], 'first_name' => $r['first_name'], 'last_name' => $r['last_name']];
+    }
+
     public function delete(string $publicUserId): void
     {
         DB::getInstance()->prepare('DELETE FROM `accounts` WHERE `public_user_id` = :id')->execute(['id' => $publicUserId]);
     }
 
-    /** Gibt es ein aktives Konto mit der Rolle $roleKey? */
-    public function existsActiveWithRole(string $roleKey): bool
+    /** Hat das Konto die Rolle $roleKey, gleich welchen Status es hat? */
+    public function hasRole(string $publicUserId, string $roleKey): bool
     {
-        return $this->withRole($roleKey, AccountStatus::Active) !== [];
+        $stmt = DB::getInstance()->prepare(
+            'SELECT 1 FROM `permission_user_roles` ur JOIN `permission_roles` r ON r.`id` = ur.`role_id` WHERE ur.`user_uuid` = :id AND r.`role_key` = :role'
+        );
+        $stmt->execute(['id' => $publicUserId, 'role' => $roleKey]);
+        return $stmt->fetchColumn() !== false;
     }
 
     /**
@@ -240,6 +308,38 @@ final class AccountRepository
     }
 
     /**
+     * Alle Konten, die nicht deaktiviert sind (eingeladen oder aktiv), nur mit Anmeldename, nach Anmeldename: wen eine Auswahl
+     * anbieten darf (z. B. Verantwortliche eines Inventarbereichs).
+     *
+     * @return list<array{id:string,login_name:string}>
+     */
+    public function notDeactivatedRefs(): array
+    {
+        $stmt = DB::getInstance()->prepare('SELECT `public_user_id` AS id, `login_name` FROM `accounts` WHERE `status` <> :inactive ORDER BY `login_name`, `public_user_id`');
+        $stmt->execute(['inactive' => AccountStatus::Inactive->value]);
+        return $stmt->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Welche dieser Konten gibt es und sind nicht deaktiviert (eingeladen oder aktiv)? Mit $lock innerhalb einer Transaktion werden die
+     * Zeilen fuer die Dauer der Aenderung gegen ein gleichzeitiges Deaktivieren gesperrt (gemeinsame Sperre).
+     *
+     * @param list<string> $publicUserIds
+     * @return list<string> die gefundenen Kennungen
+     */
+    public function notDeactivatedIds(array $publicUserIds, bool $lock = false): array
+    {
+        if ($publicUserIds === []) {
+            return [];
+        }
+        $stmt = DB::getInstance()->prepare(
+            'SELECT `public_user_id` FROM `accounts` WHERE `status` <> ? AND `public_user_id` IN (' . implode(',', array_fill(0, count($publicUserIds), '?')) . ')' . ($lock ? ' LOCK IN SHARE MODE' : '')
+        );
+        $stmt->execute([AccountStatus::Inactive->value, ...array_values($publicUserIds)]);
+        return $stmt->fetchAll(\PDO::FETCH_COLUMN);
+    }
+
+    /**
      * Die Anmeldenamen der Konten mit diesen Kennungen (jeder Status); unbekannte fehlen. Nur der Name, keine E-Mail und kein
      * Status: fuer Ausgaben, die ein Konto nur benennen.
      *
@@ -256,25 +356,6 @@ final class AccountRepository
         );
         $stmt->execute(array_values($publicUserIds));
         return $stmt->fetchAll(\PDO::FETCH_KEY_PAIR);
-    }
-
-    /** @return list<string> public_user_ids der nur eingeladenen Konten mit der Rolle $roleKey */
-    public function invitedWithRole(string $roleKey): array
-    {
-        return $this->withRole($roleKey, AccountStatus::Invited);
-    }
-
-    /** @return list<string> */
-    private function withRole(string $roleKey, AccountStatus $status): array
-    {
-        $stmt = DB::getInstance()->prepare(
-            'SELECT a.`public_user_id` FROM `accounts` a
-             JOIN `permission_user_roles` ur ON ur.`user_uuid` = a.`public_user_id`
-             JOIN `permission_roles` r ON r.`id` = ur.`role_id`
-             WHERE r.`role_key` = :role AND a.`status` = :status ORDER BY a.`id`'
-        );
-        $stmt->execute(['role' => $roleKey, 'status' => $status->value]);
-        return array_map('strval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
     }
 
     private function findOne(string $where, string $value): ?Account
@@ -296,6 +377,7 @@ final class AccountRepository
                     $row['inactive_reason'] === null ? null : InactiveReason::tryFrom($row['inactive_reason']),
                     $this->openCallsOf($row['public_user_id']),
                 ),
+                $row['person_id'],
             );
     }
 }

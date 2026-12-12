@@ -102,7 +102,7 @@ final class FirstSchuladminCliTest extends TestCase
 
         $this->assertSame(200, $r['status']);
         $this->assertSame('active', $r['json']['account']['status']);
-        $this->assertEqualsCanonicalizing(['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view'], $r['json']['permissions']);
+        $this->assertEqualsCanonicalizing(['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'accounts.link_person', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view', 'inventory.view', 'inventory.manage', 'operations.view'], $r['json']['permissions']);
         $this->assertSame('active', $this->app->accounts()[0]['status']);
         $this->assertSame(['account.invited', 'role.assigned', 'account.activated'], $this->auditActions());
         $activated = $this->app->auditLog()[2];
@@ -129,16 +129,41 @@ final class FirstSchuladminCliTest extends TestCase
         $this->assertSame([], $this->app->auditLog());
     }
 
-    public function testMitAllowAdditionalAdminWirdTrotzdemEingeladenUndDerAlteAdminBleibt(): void
+    public function testLehntAuchBeiDeaktiviertemSchuladminAbUndVerweistAufDieWiederherstellung(): void
     {
         $this->activeAdmin('33333333-3333-4333-8333-333333333333', 'alt@schule.test');
+        $this->app->setAccountStatus('33333333-3333-4333-8333-333333333333', 'inactive');
 
-        $r = $this->invite(['--email=' . self::EMAIL, '--allow-additional-admin']);
+        $r = $this->invite();
 
-        $this->assertSame(0, $r['code'], $r['err']);
-        $accounts = $this->app->accounts();
-        $this->assertSame(['active', 'invited'], array_column($accounts, 'status'));
-        $this->assertSame(['account.invited', 'role.assigned'], $this->auditActions());
+        $this->assertSame(3, $r['code']);
+        $this->assertStringContainsString('admin_exists', $r['err']);
+        $this->assertStringContainsString('restore-schuladmin.php', $r['err']);
+    }
+
+    public function testEinEingeladenesKontoMitAndererRolleWirdNichtSchuladmin(): void
+    {
+        $this->app->createAccount('33333333-3333-4333-8333-333333333333', 'invited', self::EMAIL);
+        $this->app->assignRole('33333333-3333-4333-8333-333333333333', 'lehrkraft');
+
+        $r = $this->invite();
+
+        $this->assertSame(3, $r['code']);
+        $this->assertStringContainsString('account_in_use', $r['err']);
+        $this->assertSame([], $this->stub->calls());
+    }
+
+    public function testGleichzeitigeAufrufeErgebenHoechstensEinSchuladminKonto(): void
+    {
+        $results = $this->app->cliConcurrently(array_map(
+            fn (int $i) => ['bin/invite-first-admin.php', ["--email=admin$i@schule.test"], $this->stub->env()],
+            [1, 2, 3, 4],
+        ));
+
+        // Die Aufrufe laufen nacheinander; jeder ersetzt die noch nicht angenommene Einladung des vorigen.
+        $this->assertSame([0, 0, 0, 0], array_column($results, 'code'), json_encode($results));
+        $this->assertCount(1, $this->app->accounts());
+        $this->assertSame(1, (int) $this->app->pdo()->query('SELECT COUNT(*) FROM `permission_user_roles`')->fetchColumn());
     }
 
     public function testNurEingeladenerAdminDarfOhneOptionErneutEingeladenWerden(): void
@@ -283,7 +308,7 @@ final class FirstSchuladminCliTest extends TestCase
     {
         $this->app->createAccount('55555555-5555-4555-8555-555555555555', 'active', self::EMAIL);
 
-        $r = $this->invite(['--email=' . self::EMAIL, '--allow-additional-admin']);
+        $r = $this->invite(['--email=' . self::EMAIL]);
 
         $this->assertSame(3, $r['code']);
         $this->assertStringContainsString('already_active', $r['err']);
@@ -294,12 +319,12 @@ final class FirstSchuladminCliTest extends TestCase
     {
         $this->app->createAccount('55555555-5555-4555-8555-555555555555', 'active', 'x@schule.test', 'meister');
 
-        $name = $this->invite(['--email=' . self::EMAIL, '--login-name=meister', '--allow-additional-admin']);
+        $name = $this->invite(['--email=' . self::EMAIL, '--login-name=meister']);
         $this->assertSame(3, $name['code']);
         $this->assertStringContainsString('username_taken', $name['err']);
 
         $this->app->createAccount('66666666-6666-4666-8666-666666666666', 'inactive', 'gesperrt@schule.test');
-        $inactive = $this->invite(['--email=gesperrt@schule.test', '--allow-additional-admin']);
+        $inactive = $this->invite(['--email=gesperrt@schule.test']);
         $this->assertSame(3, $inactive['code']);
         $this->assertStringContainsString('account_inactive', $inactive['err']);
 

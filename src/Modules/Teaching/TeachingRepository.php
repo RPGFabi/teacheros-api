@@ -14,7 +14,7 @@ use Hoelzle\Core\Database\DB;
 final class TeachingRepository
 {
     /** Bedingung "gilt am Tag" fuer Zeile `$row` mit Schuljahr `$year`; braucht vier Parameter (den Tag). */
-    private static function validOn(string $row, string $year): string
+    public static function validOn(string $row, string $year): string
     {
         return "$row.`valid_from` <= ? AND ($row.`valid_until` > ? OR ($row.`valid_until` IS NULL AND $year.`ends_on` >= ? AND $year.`starts_on` <= ?))";
     }

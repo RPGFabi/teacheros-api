@@ -52,6 +52,12 @@ final class StudentsController
         $this->respond($response, $this->students->get((string) $request->getParam('id')));
     }
 
+    /** Hinweise vor dem Austritt (Ticket #89); der Austritt selbst bleibt unberuehrt. */
+    public function leaveWarnings(Request $request, Response $response): void
+    {
+        $response->json(['warnings' => $this->students->leaveWarnings((string) $request->getParam('id'))]);
+    }
+
     public function create(Request $request, Response $response): void
     {
         $input = StudentInput::fromInput($request->getBody('first_name'), $request->getBody('last_name'), $request->getBody('birth_date'), $this->clock);
