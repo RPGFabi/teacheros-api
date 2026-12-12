@@ -68,8 +68,12 @@ final class TestDataGeneratorCliTest extends TestCase
         $students = (int) $pdo->query('SELECT COUNT(*) FROM students')->fetchColumn();
         $this->assertSame($students * 3, (int) $pdo->query('SELECT COUNT(*) FROM teaching_group_memberships')->fetchColumn());
 
-        // Erziehungsberechtigte: Personen ohne Schuelerschaft, je Schueler/in eine oder zwei mit demselben Nachnamen.
-        $guardians = $pdo->query('SELECT p.first_name, p.last_name FROM persons p LEFT JOIN students s ON s.person_id = p.id WHERE s.person_id IS NULL')->fetchAll(\PDO::FETCH_ASSOC);
+        // Lehrkraefte: jedes Konto gehoert zu einer eigenen Person (#99).
+        $this->assertSame(0, (int) $pdo->query('SELECT COUNT(*) FROM accounts WHERE person_id IS NULL')->fetchColumn());
+        $this->assertSame(3, (int) $pdo->query('SELECT COUNT(DISTINCT person_id) FROM accounts')->fetchColumn());
+
+        // Erziehungsberechtigte: Personen ohne Schuelerschaft und ohne Konto, je Schueler/in eine oder zwei mit demselben Nachnamen.
+        $guardians = $pdo->query('SELECT p.first_name, p.last_name FROM persons p LEFT JOIN students s ON s.person_id = p.id LEFT JOIN accounts a ON a.person_id = p.id WHERE s.person_id IS NULL AND a.id IS NULL')->fetchAll(\PDO::FETCH_ASSOC);
         $this->assertGreaterThanOrEqual($students, count($guardians));
         $this->assertLessThanOrEqual($students * 2, count($guardians));
         $studentNames = $pdo->query('SELECT p.last_name FROM persons p JOIN students s ON s.person_id = p.id')->fetchAll(\PDO::FETCH_COLUMN);
@@ -79,7 +83,7 @@ final class TestDataGeneratorCliTest extends TestCase
         // Die ueblichen Service-Audits belegen auch Rollenvergabe und saemtliche Zuordnungen.
         $expectedAudit = [
             'account.invited' => 3, 'role.assigned' => 3, 'school_year.created' => 1,
-            'person.created' => count($guardians), 'class.created' => 2, 'subject.created' => 3, 'student.created' => $students,
+            'person.created' => count($guardians) + 3, 'class.created' => 2, 'subject.created' => 3, 'student.created' => $students,
             'class_membership.created' => $students, 'class_leader.created' => 2,
             'teaching_group.created' => 6, 'teacher_assignment.created' => 6,
             'teaching_group_membership.created' => $students * 3,

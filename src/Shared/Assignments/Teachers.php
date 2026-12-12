@@ -12,7 +12,7 @@ use TeacherOS\Shared\Security\StandardRoles;
  * Wer Lehrkraft ist und zugeordnet werden kann (GLOSSARY.md: Lehrkraft, ADR 0007): ein Konto mit der Standardrolle
  * Lehrkraft, das nicht deaktiviert ist (eingeladen oder aktiv). Eigene Rollen machen ein Konto nicht zur Lehrkraft.
  * Rolle und Status zaehlen nur beim Anlegen einer Zuordnung ({@see self::assertSelectable()}); die Ausgabe bestehender
- * Zuordnungen nennt jedes Konto mit seinem heutigen Anmeldenamen ({@see self::refs()}), ohne E-Mail und Status. Gemeinsam fuer
+ * Zuordnungen nennt jedes Konto mit seinem heutigen Anmeldenamen und dem Namen seiner Person ({@see self::refs()}), ohne E-Mail und Status. Gemeinsam fuer
  * Fachgruppen (#67) und Klassenleitungen (#68).
  */
 final class Teachers
@@ -22,13 +22,15 @@ final class Teachers
     }
 
     /**
-     * Die waehlbaren Lehrkraefte fuer das Formular, nach Anmeldename.
+     * Die waehlbaren Lehrkraefte fuer das Formular, mit dem Namen ihrer Person (Ticket #99), nach Anmeldename.
      *
      * @return list<Teacher>
      */
     public function selectable(): array
     {
-        return array_map(Teacher::fromRow(...), $this->accounts->assignableWithRole(StandardRoles::LEHRKRAFT));
+        $rows = $this->accounts->assignableWithRole(StandardRoles::LEHRKRAFT);
+        $persons = $this->accounts->persons(array_column($rows, 'id'));
+        return array_map(static fn (array $row): Teacher => Teacher::fromRow($row, $persons[$row['id']] ?? null), $rows);
     }
 
     /**
@@ -53,10 +55,12 @@ final class Teachers
      */
     public function refs(array $accountIds): array
     {
-        $names = $this->accounts->loginNames(array_values(array_unique($accountIds)));
+        $unique = array_values(array_unique($accountIds));
+        $names = $this->accounts->loginNames($unique);
+        $persons = $this->accounts->persons($unique);
         $refs = [];
         foreach ($accountIds as $id) {
-            $refs[$id] = new TeacherRef($id, $names[$id] ?? '');
+            $refs[$id] = new TeacherRef($id, $names[$id] ?? '', $persons[$id]['first_name'] ?? null, $persons[$id]['last_name'] ?? null);
         }
         return $refs;
     }

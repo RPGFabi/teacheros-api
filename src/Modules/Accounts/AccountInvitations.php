@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace TeacherOS\Modules\Accounts;
 
 use Hoelzle\Core\Database\DB;
+use TeacherOS\Modules\Persons\PersonChoice;
+use TeacherOS\Modules\Persons\PersonDirectory;
+use TeacherOS\Modules\Persons\PersonRepository;
 use TeacherOS\Shared\Audit\Actor;
 use TeacherOS\Shared\Audit\AuditLog;
 use TeacherOS\Shared\AuthService\AuthServiceClient;
@@ -19,6 +22,7 @@ use TeacherOS\Shared\Security\AdminProtection;
 use TeacherOS\Shared\Security\MfaRequirementSync;
 use TeacherOS\Shared\Security\PermissionCatalog;
 use TeacherOS\Shared\Security\SchuladminAccount;
+use TeacherOS\Shared\Uuid;
 
 /**
  * Einladung (GLOSSARY.md): der einzige Weg, auf dem ein Konto entsteht (ADR 0002 G5).
@@ -26,6 +30,10 @@ use TeacherOS\Shared\Security\SchuladminAccount;
  * Ablauf: zuerst der idempotente Aufruf des Anmeldedienstes, danach Konto, Rolle und Audit-Eintrag
  * in einer DB-Transaktion. Scheitert der Anmeldedienst, ist lokal nichts passiert; scheitert danach
  * die Transaktion, bringt die Wiederholung denselben Endzustand (zweite Mail als Nebenwirkung).
+ *
+ * Person (Ticket #99, ADR 0009): Jede Einladung im Web gehoert zu einer Person, einer vorhandenen oder einer, die in derselben
+ * Transaktion wie das Konto entsteht; faellt der Anmeldedienst aus, entsteht also auch keine Person. Eine Person hat hoechstens ein
+ * Konto (Pruefung vorab, in der Transaktion unter Sperre und als Eindeutigkeit der Datenbank). Nur der Schuladmin hat keine Person.
  */
 final class AccountInvitations
 {
@@ -35,6 +43,7 @@ final class AccountInvitations
         private readonly AccessAdministration $access = new AccessAdministration(),
         private readonly AuditLog $audit = new AuditLog(),
         private readonly SchuladminAccount $schuladmin = new SchuladminAccount(),
+        private readonly PersonRepository $persons = new PersonRepository(),
     ) {
     }
 
@@ -69,6 +78,9 @@ final class AccountInvitations
         }
         if ($target !== null && !in_array($target->publicUserId, $holders, true) && $this->hasAccess($target->publicUserId)) {
             throw new CodedException('account_in_use', 409, 'Dieses Konto hat schon Rollen oder Rechte und kann nicht Schuladmin werden.');
+        }
+        if ($target?->personId !== null) {
+            throw new CodedException('account_has_person', 409, 'Dieses Konto gehört zu einer Person und kann nicht Schuladmin werden. Der Schuladmin ist ein technisches Konto ohne Person.');
         }
         $replaced = array_values(array_filter($holders, static fn (string $id) => $id !== $target?->publicUserId));
 
@@ -184,15 +196,85 @@ final class AccountInvitations
      * Kontos (Wiederholung gefahrlos). Ohne E-Mail liefert das Ergebnis einmalig den Einladungscode.
      * Rollen werden hier nicht vergeben. E-Mail und Anmeldename sind schon normalisiert ({@see InvitationIdentifiers}).
      *
+     * Das Konto gehoert zu $person (Ticket #99). Eine erneute Einladung muss dieselbe Person nennen, die das Konto schon hat. Gibt es
+     * eine neue Person mit diesem Namen schon, kommt der Dublettenhinweis (`person_duplicate` mit den vorhandenen Personen in
+     * `candidates`, so weit der Akteur sie sehen darf), ausser $person erlaubt das ausdruecklich; zusammengefuehrt wird nie.
+     *
      * @throws CodedException `already_active`, `account_inactive`, `username_taken`, `email_taken`, `schuladmin_protected`,
-     *                        `schuladmin_required`
+     *                        `schuladmin_required`, `person_not_found` (404), `person_has_account`, `account_has_other_person`,
+     *                        `person_duplicate` (alle 409, wo nicht anders genannt)
      * @throws \TeacherOS\Shared\AuthService\AuthServiceUnavailableException
      */
-    public function invite(?string $email, ?string $loginName, Actor $actor): InvitationResult
+    public function invite(?string $email, ?string $loginName, Actor $actor, PersonChoice $person): InvitationResult
     {
         $target = $this->findTarget($email, $loginName);
         $this->assertNotProtected($target, $actor);
-        return $this->send($target, $email, $loginName, $actor);
+        $this->assertPersonFits($target, $person, $actor);
+        return $this->send($target, $email, $loginName, $actor, $person);
+    }
+
+    /**
+     * Vorabpruefung der Person, bevor der Anmeldedienst gefragt wird (ohne Sperre; in der Transaktion prueft {@see self::bindPerson()}
+     * noch einmal unter Sperre, und die Datenbank erzwingt "eine Person, ein Konto").
+     */
+    private function assertPersonFits(?Account $target, PersonChoice $person, Actor $actor): void
+    {
+        if ($target?->personId !== null && $person->personId !== $target->personId) {
+            throw new CodedException('account_has_other_person', 409, 'Dieses Konto gehört schon zu einer anderen Person. Ein Konto hängt man im Kontodetail ausdrücklich um.');
+        }
+        if ($person->personId !== null) {
+            if (!$this->persons->exists($person->personId)) {
+                throw self::personNotFound();
+            }
+            $holder = $this->accounts->findByPerson($person->personId);
+            if ($holder !== null && $holder !== $target?->publicUserId) {
+                throw self::personHasAccount();
+            }
+            return;
+        }
+        $same = $person->allowDuplicate || $person->newName === null ? [] : $this->persons->idsWithName($person->newName);
+        if ($same !== []) {
+            throw new CodedException(
+                'person_duplicate',
+                409,
+                'Es gibt schon eine Person mit diesem Namen. Bitte die vorhandene Person wählen oder ausdrücklich eine neue anlegen.',
+                ['candidates' => (new PersonDirectory())->describe($actor->accountId, $same)],
+            );
+        }
+    }
+
+    /**
+     * In der Transaktion zuerst (sperrend, vor jedem nicht sperrenden Lesen): die Person des Kontos sperren oder neu anlegen. Haengt
+     * inzwischen ein anderes Konto an ihr, lehnt der Aufruf ab.
+     *
+     * @return string die Kennung der Person
+     */
+    private function bindPerson(PersonChoice $person, ?Account $target, Actor $actor): string
+    {
+        if ($person->personId === null) {
+            $id = Uuid::v4();
+            $this->persons->insert($id, $person->newName ?? throw new \LogicException('Neue Person ohne Namen'), null);
+            $this->audit->record($actor, AuditLog::PERSON_CREATED, 'person', $id);
+            return $id;
+        }
+        if (!$this->persons->lock($person->personId)) {
+            throw self::personNotFound();
+        }
+        $holder = $this->accounts->lockByPerson($person->personId);
+        if ($holder !== null && $holder !== $target?->publicUserId) {
+            throw self::personHasAccount();
+        }
+        return $person->personId;
+    }
+
+    private static function personNotFound(): CodedException
+    {
+        return new CodedException('person_not_found', 404, 'Die Person gibt es nicht.');
+    }
+
+    private static function personHasAccount(): CodedException
+    {
+        return new CodedException('person_has_account', 409, 'Diese Person hat schon ein Konto. Eine Person hat höchstens ein Konto.');
     }
 
     /**
@@ -208,7 +290,7 @@ final class AccountInvitations
         $this->assertInvitable($target);
         $this->assertNotProtected($target, $actor);
 
-        return $this->send($target, $target->email, $this->ownLoginName($target), $actor);
+        return $this->send($target, $target->email, $this->ownLoginName($target), $actor, null);
     }
 
     /**
@@ -223,24 +305,32 @@ final class AccountInvitations
         }
     }
 
-    /** Anmeldedienst, dann Konto und Audit-Eintrag in einer Transaktion (ohne Rolle). */
-    private function send(?Account $target, ?string $email, ?string $loginName, Actor $actor): InvitationResult
+    /**
+     * Anmeldedienst, dann Person, Konto und Audit-Eintrag in einer Transaktion (ohne Rolle). $person ist null nur bei der erneuten
+     * Einladung eines bestehenden Kontos ueber seine Kennung: es behaelt seine Person.
+     */
+    private function send(?Account $target, ?string $email, ?string $loginName, Actor $actor, ?PersonChoice $person): InvitationResult
     {
         $answer = $this->authService->invite($email, $loginName);
         $name = $this->loginNameFor($answer, $target, $email, $loginName);
 
         $invitedAt = null;
-        $this->transaction(function () use ($target, $answer, $email, $name, $actor, &$invitedAt): void {
-            $invitedAt = $this->storeInvitation($target, $answer, $email, $name);
+        $personId = $target?->personId;
+        $this->transaction(function () use ($target, $answer, $email, $name, $actor, $person, &$invitedAt, &$personId): void {
+            if ($person !== null) {
+                $personId = $this->bindPerson($person, $target, $actor);
+            }
+            $invitedAt = $this->storeInvitation($target, $answer, $email, $name, $personId);
             $this->audit->record(
                 $actor,
                 $target !== null ? AuditLog::ACCOUNT_REINVITED : AuditLog::ACCOUNT_INVITED,
                 'account',
                 $answer->publicUserId,
+                $personId === null ? null : ['person_id' => $personId],
             );
         });
 
-        return new InvitationResult($answer->publicUserId, $email, $name, $target !== null, $invitedAt, $answer->inviteCode, $answer->expiresAt);
+        return new InvitationResult($answer->publicUserId, $email, $name, $target !== null, $invitedAt, $answer->inviteCode, $answer->expiresAt, $personId);
     }
 
     /** Der Anmeldename, den das Konto behaelt: wie der Anmeldedienst ihn nennt, sonst der bekannte oder gesendete, sonst die E-Mail. */
@@ -249,18 +339,24 @@ final class AccountInvitations
         return $answer->username ?? $target?->loginName ?? $loginName ?? (string) $email;
     }
 
-    /** Legt das Konto als `invited` an bzw. setzt "Eingeladen am" neu; liefert "Eingeladen am" (ISO 8601, UTC). */
-    private function storeInvitation(?Account $target, InviteAnswer $answer, ?string $email, string $name): ?string
+    /**
+     * Legt das Konto als `invited` an bzw. setzt "Eingeladen am" neu; liefert "Eingeladen am" (ISO 8601, UTC). Ein bestehendes Konto
+     * ohne Person bekommt $personId.
+     */
+    private function storeInvitation(?Account $target, InviteAnswer $answer, ?string $email, string $name, ?string $personId = null): ?string
     {
         if ($target !== null) {
             $this->accounts->markInvitedNow($target->publicUserId);
+            if ($target->personId === null && $personId !== null) {
+                $this->accounts->setPerson($target->publicUserId, $personId);
+            }
         } else {
-            $this->accounts->create($answer->publicUserId, AccountStatus::Invited, $email, $name);
+            $this->accounts->create($answer->publicUserId, AccountStatus::Invited, $email, $name, $personId);
         }
         return $this->accounts->invitedAt($answer->publicUserId);
     }
 
-    /** Fuehrt $work in einer DB-Transaktion aus; Eindeutigkeitsverletzungen werden zu `email_taken`/`username_taken`. */
+    /** Fuehrt $work in einer DB-Transaktion aus; Eindeutigkeitsverletzungen werden zu `email_taken`/`username_taken`/`person_has_account`. */
     private function transaction(callable $work): void
     {
         $pdo = DB::getInstance();
@@ -316,10 +412,11 @@ final class AccountInvitations
         if ((string) $e->getCode() !== '23000') {
             return null;
         }
-        return str_contains($e->getMessage(), 'uq_accounts_email')
-            ? new CodedException('email_taken', 409, 'Die E-Mail-Adresse ist schon vergeben.')
-            : (str_contains($e->getMessage(), 'uq_accounts_login_name')
-                ? new CodedException('username_taken', 409, 'Der Anmeldename ist schon vergeben.')
-                : null);
+        return match (true) {
+            str_contains($e->getMessage(), 'uq_accounts_email') => new CodedException('email_taken', 409, 'Die E-Mail-Adresse ist schon vergeben.'),
+            str_contains($e->getMessage(), 'uq_accounts_login_name') => new CodedException('username_taken', 409, 'Der Anmeldename ist schon vergeben.'),
+            str_contains($e->getMessage(), 'uq_accounts_person') => self::personHasAccount(),
+            default => null,
+        };
     }
 }

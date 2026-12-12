@@ -18,6 +18,7 @@ final class AuditLog
 {
     // --- Konten ---
 
+    /** Ein Konto wurde eingeladen; Kontext: person_id, die Person des Kontos (Ticket #99; beim Schuladmin ohne Kontext). */
     public const ACCOUNT_INVITED = 'account.invited';
     public const ACCOUNT_REINVITED = 'account.reinvited';
     /** Eine nie angenommene Einladung wurde ersetzt; das Konto (Objekt) ist gelöscht. */
@@ -152,6 +153,12 @@ final class AuditLog
 
     /** Eine Person ohne Schülerschaft wurde angelegt, z. B. eine erziehungsberechtigte (Ticket #22); Objekt `person`: Kennung, ohne Kontext (kein Name). */
     public const PERSON_CREATED = 'person.created';
+
+    /**
+     * Ein Konto wurde auf eine andere Person umgehaengt (Ticket #99); Objekt `account`: Kennung, Kontext: from_person_id (null, wenn
+     * es noch keine hatte), to_person_id. Alle Sitzungen des Kontos endeten dabei sofort.
+     */
+    public const ACCOUNT_PERSON_CHANGED = 'account.person_changed';
 
     // --- Schüler/innen ---
 

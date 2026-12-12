@@ -331,7 +331,7 @@ final class AccountDeactivationTest extends TestCase
         $slim = $this->detail(self::TARGET, $manager)['json'];
         $full = $this->detail(self::TARGET, $withRoles)['json'];
 
-        $this->assertSame(['account', 'account_actions'], array_keys($slim));
+        $this->assertSame(['account', 'account_actions', 'person_action'], array_keys($slim));
         $this->assertSame(self::TARGET, $slim['account']['id']);
         $this->assertSame('active', $slim['account']['status']);
         foreach (['roles', 'permissions', 'role_actions', 'permission_actions'] as $section) {
@@ -347,7 +347,7 @@ final class AccountDeactivationTest extends TestCase
         $r = $this->deactivate(self::TARGET, $manager); // kein Anmeldedienst konfiguriert: Abgleich offen
 
         $this->assertSame(200, $r['status']);
-        $this->assertSame(['account', 'account_actions'], array_keys($r['json']));
+        $this->assertSame(['account', 'account_actions', 'person_action'], array_keys($r['json']));
         $this->assertTrue($r['json']['account']['login_sync_pending']);
         $this->assertSame('admin_locked', $r['json']['account']['inactive_reason']);
         $this->assertContains('resync_login', array_column($r['json']['account_actions'], 'action'));

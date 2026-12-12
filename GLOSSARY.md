@@ -9,11 +9,11 @@ Der vollständig getrennte Betrieb von TeacherOS für genau eine Schule, mit eig
 _Avoid_: Mandant, Tenant, Installation
 
 **Person**:
-Die fachliche Identität eines Menschen an einer Schule (z. B. Lehrkraft, Schüler/in, Erziehungsberechtigte/r) mit dauerhafter ID; existiert auch ohne Konto.
+Die fachliche Identität eines Menschen an einer Schule (z. B. Lehrkraft, Schüler/in, Erziehungsberechtigte/r) mit dauerhafter ID und Namen; existiert auch ohne Konto. Eine Person mit Konto lässt sich nicht löschen.
 _Avoid_: User, Benutzer, Profil
 
 **Konto**:
-Der Anmeldezugang einer Person an genau einer Schulinstanz. Eine Person hat an einer Schulinstanz höchstens ein Konto, auch wenn sie mehrere Rollen innehat. Ausnahme ist das Schuladmin-Konto: ein technisches Konto ohne Person.
+Der Anmeldezugang einer Person an genau einer Schulinstanz. Jedes Konto gehört zu genau einer Person, die bei der Einladung gewählt oder angelegt wird; eine Person hat an einer Schulinstanz höchstens ein Konto, auch wenn sie mehrere Rollen innehat. Ausnahme ist das Schuladmin-Konto: ein technisches Konto ohne Person. Ein falsch verknüpftes Konto wird ausdrücklich auf eine andere Person umgehängt; dabei enden alle seine Sitzungen. Die Verknüpfung vergibt keine Rolle: Zugriff auf die Daten der eigenen Person braucht das Recht aus der Rolle und die Verknüpfung (ADR 0009).
 _Avoid_: Account, User, Login, Benutzerkonto
 
 **Rolle**:

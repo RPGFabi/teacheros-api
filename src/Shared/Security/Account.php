@@ -13,6 +13,8 @@ final class Account
         public readonly ?string $email = null,
         public readonly string $loginName = '',
         public readonly AccountLockState $lockState = new AccountLockState(),
+        /** Die Person, zu der das Konto gehoert (Ticket #99, ADR 0009); null nur beim Schuladmin (und bei Konten aus Testaufbauten). */
+        public readonly ?string $personId = null,
     ) {
     }
 
