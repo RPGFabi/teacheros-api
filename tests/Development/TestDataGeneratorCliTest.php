@@ -204,6 +204,30 @@ final class TestDataGeneratorCliTest extends TestCase
         $this->assertStringNotContainsString(self::PASSWORD,$result['out'].$result['err']);
     }
 
+    #[DataProvider('invalidAuthTokens')]
+    public function testAuchBeiPassenderKontokennungMussDasEchteAccessTokenGueltigSein(string $token): void
+    {
+        $id = '22222222-2222-4222-8222-222222222222';
+        // Bereits aktives Konto im Auth-Dienst nach Leerung nur der API-DB: kein neuer Einladungscode.
+        $this->auth->script('invite', ['body' => ['ok' => true, 'public_user_id' => $id, 'created' => false, 'already_active' => true]]);
+        $this->auth->script('login', ['body' => ['token' => $token]]);
+        $result = $this->generate();
+        $this->assertSame(3, $result['code'], $result['err']);
+        $this->assertStringContainsString('test_data_activation_failed', $result['err']);
+        $this->assertSame(0, (int) $this->app->pdo()->query("SELECT COUNT(*) FROM accounts WHERE status='active'")->fetchColumn());
+        $this->assertStringNotContainsString($token, $result['out'] . $result['err']);
+        $this->assertStringNotContainsString(self::PASSWORD, $result['out'] . $result['err']);
+    }
+
+    public static function invalidAuthTokens(): iterable
+    {
+        $id = '22222222-2222-4222-8222-222222222222';
+        yield 'Fremder Signaturschluessel' => [TestTokens::access($id, keyName: 'foreign')];
+        yield 'Fremde Schule' => [TestTokens::access($id, ['iss' => 'https://fremde-schule.invalid'])];
+        yield 'Falsche Tokenart' => [TestTokens::access($id, ['typ' => 'refresh'])];
+        yield 'Abgelaufen' => [TestTokens::access($id, ['exp' => 1])];
+    }
+
     private function semanticSnapshot(): array
     {
         return array_map(fn (string $sql): array => $this->app->pdo()->query($sql)->fetchAll(\PDO::FETCH_NUM), [
