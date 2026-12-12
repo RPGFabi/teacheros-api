@@ -107,4 +107,27 @@ final class PersonRepository
         }
         return array_values(array_filter(array_map(static fn (string $id) => $byId[$id] ?? null, $ids)));
     }
+
+    /**
+     * Die Kinder dieser Personen (Ticket #100): alle Schueler/innen, denen eine Person je zugeordnet war, nach Nachname, Vorname.
+     *
+     * @param list<string> $ids
+     * @return array<string,list<array{id:string,first_name:string,last_name:string}>> je Person, Personen ohne Kinder fehlen
+     */
+    public function childrenOf(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $stmt = DB::getInstance()->prepare(
+            'SELECT DISTINCT g.`guardian_id`, p.`id`, p.`first_name`, p.`last_name` FROM `student_guardians` g JOIN `persons` p ON p.`id` = g.`student_id`
+             WHERE g.`guardian_id` IN (' . implode(', ', array_fill(0, count($ids), '?')) . ') ORDER BY p.`last_name`, p.`first_name`, p.`id`'
+        );
+        $stmt->execute(array_values($ids));
+        $children = [];
+        foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+            $children[$r['guardian_id']][] = ['id' => $r['id'], 'first_name' => $r['first_name'], 'last_name' => $r['last_name']];
+        }
+        return $children;
+    }
 }

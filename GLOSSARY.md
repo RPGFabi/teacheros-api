@@ -9,7 +9,7 @@ Der vollständig getrennte Betrieb von TeacherOS für genau eine Schule, mit eig
 _Avoid_: Mandant, Tenant, Installation
 
 **Person**:
-Die fachliche Identität eines Menschen an einer Schule (z. B. Lehrkraft, Schüler/in, Erziehungsberechtigte/r) mit dauerhafter ID und Namen; existiert auch ohne Konto. Eine Person mit Konto lässt sich nicht löschen.
+Die fachliche Identität eines Menschen an einer Schule (z. B. Lehrkraft, Schüler/in, Erziehungsberechtigte/r) mit dauerhafter ID und Namen; existiert auch ohne Konto. Eine Person mit Konto oder mit gespeicherter Zuordnung zu einem Kind lässt sich nicht löschen. Telefonnummern und Postadresse hängen an der Person.
 _Avoid_: User, Benutzer, Profil
 
 **Konto**:
@@ -113,7 +113,7 @@ Eine Schülergruppe, die in genau einem Schuljahr in genau einem Fach gemeinsam 
 _Avoid_: Kurs, Lerngruppe, Teilgruppe, Fachschaft (das ist die Organisation der Lehrkräfte eines oder mehrerer Fächer)
 
 **Schüler/in**:
-Eine Person, die an der Schulinstanz als Schüler/in geführt wird, mit Vor- und Nachnamen und optional Geburtsdatum. Namen dürfen sich ändern; die Person, ihre Mitgliedschaften und alles, was an ihr hängt, bleiben dieselben. Sie ist _aktiv_ oder _ausgetreten_ und braucht kein Konto. Endgültig gelöscht wird sie nur, solange sie noch nie eine Mitgliedschaft hatte.
+Eine Person, die an der Schulinstanz als Schüler/in geführt wird, mit Vor- und Nachnamen und optional Geburtsdatum. Namen dürfen sich ändern; die Person, ihre Mitgliedschaften und alles, was an ihr hängt, bleiben dieselben. Sie ist _aktiv_ oder _ausgetreten_ und braucht kein Konto. Endgültig gelöscht wird sie nur, solange sie noch nie eine Mitgliedschaft hatte und weder Erziehungsberechtigte noch Notfallkontakte gespeichert sind.
 _Avoid_: Schüler, SuS (im Modell), Student, Kind
 
 **Klassenmitgliedschaft**:
@@ -131,6 +131,22 @@ _Avoid_: Kursbelegung, Kurszugehörigkeit, Zuordnung
 **Austritt**:
 Das Ausscheiden einer Schüler/in aus der Schule mit ihrem letzten Tag als Stichtag, frühestens heute, auch im Voraus: Alle ihre Mitgliedschaften enden am Stichtag, ab dem Folgetag ist sie _ausgetreten_; ihre Daten bleiben erhalten. Ob sie _aktiv_ oder _ausgetreten_ ist, folgt allein aus dem Datum. Ein geplanter Austritt lässt sich bis zum Stichtag zurücknehmen; beendete Mitgliedschaften bleiben dabei beendet. Die **Rückkehr** macht eine ausgetretene Schüler/in ab ihrem ersten Tag zurück (frühestens heute) wieder _aktiv_, ohne alte Mitgliedschaften wiederzubeleben; neue Mitgliedschaften beginnen frühestens an diesem Tag. Eine Schüler/in ohne laufende Mitgliedschaft (etwa in den Ferien) ist nicht ausgetreten.
 _Avoid_: Abmeldung, Löschung, Abgang, Deaktivierung
+
+**Erziehungsberechtigte/r**:
+Eine Person, die mindestens einer Schüler/in als Kind zugeordnet ist; einen eigenen Datensatz dafür gibt es nicht. Je Zuordnung stehen fest: die Beziehung (Mutter, Vater, Vormund, Pflegeperson, Sonstige), _Einsicht_, _Kontakt_ und der Gültigkeitszeitraum (Ende optional, wirkt ab dem Folgetag). Beliebig viele auf beiden Seiten; auch eine Lehrkraft kann Elternteil sein. Gelöscht wird eine Zuordnung nur am Tag ihrer Anlage, danach wird sie beendet. Niemand ändert Zuordnungen, in denen er oder sie selbst das Elternteil ist.
+_Avoid_: Eltern (im Modell), Sorgeberechtigte/r, Guardian, Elternteil-Datensatz
+
+**Einsicht**:
+Ob eine erziehungsberechtigte Person Daten ihres Kindes sehen darf, je Zuordnung festgelegt und anfangs „ja“. Sie gilt nur im Gültigkeitszeitraum, und ab dem Folgetag eines Austritts nicht mehr, bis zur Rückkehr. Änderungen wirken sofort, auch in laufenden Sitzungen.
+_Avoid_: Leserecht, Sichtbarkeit, Freigabe
+
+**Kontakt**:
+Ob die Schule eine erziehungsberechtigte Person wegen ihres Kindes anschreiben oder anrufen darf, je Zuordnung festgelegt, anfangs „ja“ und unabhängig von der Einsicht.
+_Avoid_: Kontaktbefugnis, Benachrichtigung, Erreichbarkeit
+
+**Notfallkontakt**:
+Ein weiterer Eintrag für den Notfall bei genau einem Kind, mit Name, Beziehung und Nummer. Er ist keine Person, hat kein Konto und gilt nur für dieses Kind. Erziehungsberechtigte sind keine Notfallkontakte in diesem Sinn; sie stehen mit ihren eigenen Telefonnummern an der Person.
+_Avoid_: Notfallperson, Ansprechpartner
 
 **Schülerimport**:
 Die Übernahme von Schüler/innen und auf Wunsch ihrer Klassenmitgliedschaften aus einer CSV-Datei durch die Verwaltung. Zuerst zeigt ein **Probelauf**, was geschehen würde, ohne etwas zu ändern; die Übernahme geschieht danach ganz oder gar nicht. Automatisch zugeordnet wird nur, wer als Einzige/r denselben Namen und dasselbe Geburtsdatum hat; ist das nicht eindeutig, besteht **Dublettenverdacht** und die Verwaltung entscheidet. Wer in der Datei fehlt, bleibt unverändert.

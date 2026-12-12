@@ -13,7 +13,8 @@ use TeacherOS\Modules\Classes\Classes;
 use TeacherOS\Modules\Classes\ClassInput;
 use TeacherOS\Modules\Persons\PersonChoice;
 use TeacherOS\Modules\Persons\PersonName;
-use TeacherOS\Modules\Persons\Persons;
+use TeacherOS\Modules\Guardians\ContactDetails;
+use TeacherOS\Modules\Guardians\Guardians;
 use TeacherOS\Modules\SchoolYears\SchoolYears;
 use TeacherOS\Modules\SchoolYears\SchoolYearSpan;
 use TeacherOS\Modules\Students\StudentInput;
@@ -38,7 +39,7 @@ final class TestDataGenerator
     private const DATA_TABLES = [
         'accounts', 'persons', 'students', 'school_years', 'classes', 'subjects', 'teaching_groups',
         'class_memberships', 'teaching_group_memberships', 'class_leaders', 'teacher_assignments', 'student_leaves',
-        'school_settings', 'module_entitlements',
+        'school_settings', 'module_entitlements', 'student_guardians', 'person_phones', 'person_addresses', 'student_emergency_contacts',
     ];
 
     /** @return array{classes:int,students:int,teachers:int,teaching_groups:int,guardians:int} */
@@ -96,6 +97,7 @@ final class TestDataGenerator
         $groupMemberships = new TeachingGroupMemberships();
         $classLeaders = new Assignments(ClassLeaderKind::get());
         $teacherAssignments = new Assignments(TeacherAssignmentKind::get());
+        $studentIds = [];
         $counts = ['classes' => 0, 'students' => 0, 'teachers' => count($teacherIds), 'teaching_groups' => 0, 'guardians' => 0];
         foreach ($plan->classes as $classNumber => $classPlan) {
             $class = (new Classes())->create($actor, ClassInput::fromInput($year->id, 7, $classPlan['name']));
@@ -106,6 +108,7 @@ final class TestDataGenerator
                     $studentPlan['first_name'], $studentPlan['last_name'], $studentPlan['birth_date'], new SystemClock(),
                 ));
                 $memberships->create($actor, $class->id, $student->id, null, null);
+                $studentIds[] = $student->id;
                 $counts['students']++;
             }
             foreach ($subjects as $number => $subject) {
@@ -120,9 +123,24 @@ final class TestDataGenerator
                 $counts['teaching_groups']++;
             }
         }
-        $persons = new Persons();
+        // Erziehungsberechtigte (Ticket #100): ueber den normalen Weg dem Kind zugeordnet, Einsicht und Kontakt an, ab Schuljahresbeginn,
+        // mit erkennbar fiktiven Kontaktdaten.
+        $guardians = new Guardians();
         foreach ($plan->guardians as $guardian) {
-            $persons->create($actor, PersonName::fromInput($guardian['first_name'], $guardian['last_name']));
+            $link = $guardians->add(
+                $actor,
+                $studentIds[$guardian['student']],
+                PersonChoice::create(PersonName::fromInput($guardian['first_name'], $guardian['last_name']), allowDuplicate: true),
+                $guardian['relationship'],
+                true,
+                true,
+                TestDataPlan::STARTS_ON,
+                null,
+            );
+            $guardians->setContactDetails($actor, $link->guardianId, ContactDetails::fromInput(
+                [['label' => 'mobile', 'number' => $guardian['phone']]],
+                ['street' => $guardian['street'], 'postal_code' => TestDataPlan::POSTAL_CODE, 'city' => TestDataPlan::CITY],
+            ));
             $counts['guardians']++;
         }
         return $counts;
