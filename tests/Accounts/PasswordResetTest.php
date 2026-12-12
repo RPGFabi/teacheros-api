@@ -339,7 +339,19 @@ final class PasswordResetTest extends TestCase
 
     public function testDieMigrationGibtLehrkraeftenDasRechtFuerEigeneSchuelerInnen(): void
     {
-        $stmt = $this->app->pdo()->query("SELECT COUNT(*) FROM permission_role_permissions rp JOIN permission_roles r ON r.id = rp.role_id WHERE r.role_key = 'lehrkraft' AND rp.permission = 'accounts.reset_password_own_students'");
-        $this->assertSame(1, (int) $stmt->fetchColumn());
+        // Die gemeinsame Test-DB kann durch andere Tests andere Rechte der Lehrkraft enthalten: die Migration hier selbst ausfuehren.
+        $pdo = $this->app->pdo();
+        $roleHas = static fn (): array => $pdo->query("SELECT p.`permission` FROM `permission_role_permissions` p JOIN `permission_roles` r ON r.`id` = p.`role_id` WHERE r.`role_key` = 'lehrkraft'")->fetchAll(\PDO::FETCH_COLUMN);
+        $pdo->exec("DELETE p FROM `permission_role_permissions` p JOIN `permission_roles` r ON r.`id` = p.`role_id` WHERE r.`role_key` = 'lehrkraft' AND p.`permission` LIKE 'accounts.reset_password%'");
+
+        $this->app->rerunMigrations('0060_password_reset_for_class_leaders.php');
+
+        $this->assertContains('accounts.reset_password_own_students', $roleHas());
+        $this->assertNotContains('accounts.reset_password', $roleHas(), 'das schulweite Recht bekommt die Lehrkraft nicht');
+
+        $pdo->exec("DELETE p FROM `permission_role_permissions` p JOIN `permission_roles` r ON r.`id` = p.`role_id` WHERE r.`role_key` = 'lehrkraft' AND p.`permission` = 'accounts.reset_password_own_students'");
+        $this->app->migrate();
+        $this->assertNotContains('accounts.reset_password_own_students', $roleHas(), 'entzogen bleibt entzogen');
+        $pdo->exec("INSERT IGNORE INTO `permission_role_permissions` (`role_id`, `permission`) SELECT `id`, 'accounts.reset_password_own_students' FROM `permission_roles` WHERE `role_key` = 'lehrkraft'");
     }
 }
