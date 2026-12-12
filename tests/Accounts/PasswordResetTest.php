@@ -169,6 +169,9 @@ final class PasswordResetTest extends TestCase
 
         $this->assertSame([502, 'password_reset_incomplete'], [$lost['status'], $lost['json']['code']]);
         $this->assertSame(401, $this->meWithNewToken()['status']);
+        // Der Stub (`php -S`) bedient nur eine Anfrage zugleich: erst warten, bis er die verspaetete Antwort abgeschlossen hat
+        // (der Aufruf blockiert so lange), sonst laeuft auch das Fortsetzen in den Timeout. Der Dienst hat den Reset ausgefuehrt.
+        $this->assertNotEmpty($this->stub->passwordResetCodeCalls());
 
         $continued = $this->reset();
 
