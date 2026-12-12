@@ -6,15 +6,15 @@ namespace TeacherOS\Development;
 
 use Hoelzle\Core\Config\Config;
 use Hoelzle\Core\Database\DB;
-use TeacherOS\Modules\Accounts\AccountInvitations;
 use TeacherOS\Modules\ClassLeaders\ClassLeaderKind;
 use TeacherOS\Modules\ClassMemberships\ClassMemberships;
 use TeacherOS\Modules\Classes\Classes;
 use TeacherOS\Modules\Classes\ClassInput;
-use TeacherOS\Modules\Persons\PersonChoice;
-use TeacherOS\Modules\Persons\PersonName;
 use TeacherOS\Modules\Guardians\ContactDetails;
 use TeacherOS\Modules\Guardians\Guardians;
+use TeacherOS\Modules\Persons\PersonChoice;
+use TeacherOS\Modules\Persons\PersonName;
+use TeacherOS\Modules\SchoolSettings\SchoolSettings;
 use TeacherOS\Modules\SchoolYears\SchoolYears;
 use TeacherOS\Modules\SchoolYears\SchoolYearSpan;
 use TeacherOS\Modules\Students\StudentInput;
@@ -27,25 +27,31 @@ use TeacherOS\Modules\TeachingGroups\TeachingGroupInput;
 use TeacherOS\Modules\TeachingGroups\TeachingGroups;
 use TeacherOS\Shared\Assignments\Assignments;
 use TeacherOS\Shared\Audit\Actor;
+use TeacherOS\Shared\Clock\FixedClock;
 use TeacherOS\Shared\Clock\SystemClock;
+use TeacherOS\Shared\Database\Transactions;
 use TeacherOS\Shared\Exceptions\CodedException;
-use TeacherOS\Shared\Security\AccessAdministration;
-use TeacherOS\Shared\Security\RoleOverview;
+use TeacherOS\Shared\Modules\ModuleCatalog;
+use TeacherOS\Shared\Modules\ModuleEntitlements;
 
-/** CLI-Orchestrierung; alle fachlichen Schreibzugriffe laufen durch die normalen Domaenen-Services. */
+/** CLI-Orchestrierung; fachliche Schreibzugriffe ausschliesslich ueber Domaenen-Services. */
 final class TestDataGenerator
 {
-    // Nur lesend, auch archivierte und ausgetretene Datensaetze zaehlen. Setup-Rollen und Audit sind kein Fachbestand.
+    // Auch archivierter Bestand verhindert einen Lauf. Setup-Rollen und Audit sind kein Fachbestand.
     private const DATA_TABLES = [
         'accounts', 'persons', 'students', 'school_years', 'classes', 'subjects', 'teaching_groups',
         'class_memberships', 'teaching_group_memberships', 'class_leaders', 'teacher_assignments', 'student_leaves',
         'school_settings', 'module_entitlements', 'student_guardians', 'person_phones', 'person_addresses', 'student_emergency_contacts',
+        'inventory_areas', 'inventory_storage_locations', 'inventory_items', 'inventory_stocks', 'inventory_book_titles',
+        'inventory_copies', 'inventory_loans', 'inventory_damages', 'inventory_stock_entries', 'inventory_item_events',
+        'inventory_numbers', 'inventory_copy_batches',
     ];
 
-    /** @return array{classes:int,students:int,teachers:int,teaching_groups:int,guardians:int} */
+    /** @return array<string,int> */
     public function generate(TestDataOptions $options): array
     {
         TestDataGuard::assertEnabled();
+        $password = TestDataAccounts::password(); // Vor jeder DB-/Auth-Verbindung und jedem Schreibzugriff.
         $pdo = DB::getInstance();
         $lockName = 'teacheros.test_data.' . substr(hash('sha256', Config::getString('DB_NAME')), 0, 24);
         $lock = $pdo->prepare('SELECT GET_LOCK(?, 0)');
@@ -56,93 +62,112 @@ final class TestDataGenerator
         try {
             foreach (self::DATA_TABLES as $table) {
                 if ($pdo->query("SELECT 1 FROM $table LIMIT 1")->fetchColumn() !== false) {
-                    throw $options->reset
-                        ? new CodedException('test_data_reset_unavailable', 409, 'Ein vollstaendiger Reset ist ueber die vorhandenen Domaenen-Services nicht moeglich (Historie und Konten). Es wurde nichts veraendert. Verwenden Sie eine neue, migrierte Entwicklungs-/Testdatenbank.')
-                        : new CodedException('test_data_exists', 409, 'Es sind bereits Daten vorhanden. Es wurde nichts veraendert; --reset kann den Bestand auf diesem Stand ebenfalls nicht zuruecksetzen.');
+                    throw new CodedException($options->reset ? 'test_data_reset_unavailable' : 'test_data_exists', 409,
+                        'Es sind bereits Daten vorhanden. Es wurde nichts veraendert. Eine zuvor geleerte, frisch migrierte eigene Entwicklungs-/Testdatenbank und eine passende frische Auth-Testinstanz verwenden; der Generator loescht keinen Bestand.');
                 }
             }
-            $roles = array_column((new RoleOverview())->list(), null, 'key');
-            $teacherRole = ($roles['lehrkraft'] ?? null)?->id
-                ?? throw new CodedException('test_data_role_missing', 409, 'Die Standardrolle Lehrkraft fehlt. Bitte zuerst die Migrationen ausfuehren.');
-            return $this->create(TestDataPlan::fromSeed($options->seed), $teacherRole);
+            return $this->create(TestDataPlan::fromSeed($options->seed), $password);
         } finally {
             $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
         }
     }
 
-    /** @return array{classes:int,students:int,teachers:int,teaching_groups:int,guardians:int} */
-    private function create(TestDataPlan $plan, string $teacherRole): array
+    /** @return array<string,int> */
+    private function create(TestDataPlan $plan, #[\SensitiveParameter] string $password): array
     {
         $actor = Actor::cli();
-        $invitations = new AccountInvitations();
-        $access = new AccessAdministration();
-        $teacherIds = [];
-        foreach ($plan->teachers as $number => $loginName) {
-            // Ohne E-Mail: der normale Einladungsweg liefert einen Code und versendet keine Mail (ADR 0002 G6). Jedes Konto gehoert zu
-            // einer Person (Ticket #99), die mit der Einladung entsteht.
-            $name = $plan->teacherNames[$number];
-            $person = PersonChoice::create(PersonName::fromInput($name['first_name'], $name['last_name']), allowDuplicate: true);
-            $invitation = $invitations->invite(null, $loginName, $actor, $person);
-            $access->assignRole($actor, $invitation->publicUserId, $teacherRole);
-            $teacherIds[] = $invitation->publicUserId;
+        $accounts = (new TestDataAccounts())->create($plan, $password);
+        (new SchoolSettings())->update($actor, ['max_class_leaders_per_class' => 2, 'max_teachers_per_teaching_group' => 2]);
+        foreach (ModuleCatalog::switchable() as $module) {
+            (new ModuleEntitlements())->change($module, true, $actor);
         }
-
-        $year = (new SchoolYears())->create($actor, SchoolYearSpan::fromStrings(TestDataPlan::STARTS_ON, TestDataPlan::ENDS_ON));
+        $years = [];
+        foreach (TestDataPlan::YEARS as $span) {
+            $years[] = (new SchoolYears())->create($actor, SchoolYearSpan::fromStrings($span['starts_on'], $span['ends_on']));
+        }
         $subjects = [];
         foreach (TestDataPlan::SUBJECTS as $code => $name) {
-            $subjects[] = (new Subjects())->create($actor, SubjectInput::fromInput($code, $name));
+            $subjects[$code] = (new Subjects())->create($actor, SubjectInput::fromInput($code, $name));
         }
         $students = new Students();
+        $studentIds = [];
+        foreach ($plan->students as $student) {
+            $studentIds[] = $students->create($actor, StudentInput::fromInput(
+                $student['first_name'], $student['last_name'], $student['birth_date'], new SystemClock(),
+            ))->id;
+        }
+        $counts = ['school_years' => 2, 'classes' => 24, 'students' => count($studentIds), 'teachers' => 40,
+            'school_leaders' => 2, 'secretariat' => 2, 'school_admins' => 1, 'guardians' => count($plan->guardians),
+            'teaching_groups' => 0, 'class_leaders' => 0, 'leavers' => 0];
         $memberships = new ClassMemberships();
-        $groupMemberships = new TeachingGroupMemberships();
         $classLeaders = new Assignments(ClassLeaderKind::get());
         $teacherAssignments = new Assignments(TeacherAssignmentKind::get());
-        $studentIds = [];
-        $counts = ['classes' => 0, 'students' => 0, 'teachers' => count($teacherIds), 'teaching_groups' => 0, 'guardians' => 0];
-        foreach ($plan->classes as $classNumber => $classPlan) {
-            $class = (new Classes())->create($actor, ClassInput::fromInput($year->id, 7, $classPlan['name']));
-            $classLeaders->create($actor, $class->id, $teacherIds[$classNumber], null, null);
-            $counts['classes']++;
-            foreach ($classPlan['students'] as $studentPlan) {
-                $student = $students->create($actor, StudentInput::fromInput(
-                    $studentPlan['first_name'], $studentPlan['last_name'], $studentPlan['birth_date'], new SystemClock(),
-                ));
-                $memberships->create($actor, $class->id, $student->id, null, null);
-                $studentIds[] = $student->id;
-                $counts['students']++;
+        $classIds = [];
+        foreach ($plan->classes as $index => $classPlan) {
+            $year = $years[$classPlan['year']];
+            $span = TestDataPlan::YEARS[$classPlan['year']];
+            $classIds[$index] = (new Classes())->create($actor, ClassInput::fromInput($year->id, $classPlan['grade'], $classPlan['name']))->id;
+            foreach ($classPlan['leaders'] as $teacher) {
+                $classLeaders->create($actor, $classIds[$index], $accounts['teachers'][$teacher], $span['starts_on'], $span['ends_on']);
+                $counts['class_leaders']++;
             }
-            foreach ($subjects as $number => $subject) {
-                $group = (new TeachingGroups())->create($actor, TeachingGroupInput::fromInput(
-                    $year->id, $subject->id, $subject->code . ' ' . $class->name, [$class->id],
-                ));
-                $teacherAssignments->create($actor, $group->id, $teacherIds[$number], null, null);
-                $addition = $groupMemberships->addClass($actor, $group->id, $class->id, TestDataPlan::STARTS_ON);
-                if ($addition->skipped !== [] || count($addition->added) !== count($classPlan['students'])) {
-                    throw new CodedException('test_data_membership_incomplete', 409, 'Die Fachgruppe konnte nicht alle erzeugten Klassenmitglieder uebernehmen. Bereits erzeugte Daten bleiben erhalten.');
+            foreach ($classPlan['students'] as $student) {
+                $memberships->create($actor, $classIds[$index], $studentIds[$student], $span['starts_on'], $span['ends_on']);
+            }
+        }
+        $groups = new TeachingGroups();
+        $groupMemberships = new TeachingGroupMemberships();
+        $assignment = 0;
+        foreach ($plan->classes as $index => $classPlan) {
+            $span = TestDataPlan::YEARS[$classPlan['year']];
+            foreach (TestDataPlan::subjectsForGrade($classPlan['grade']) as $code) {
+                $elective = in_array($code, ['F', 'AES', 'T'], true);
+                // Wahlpflicht gemeinsam fuer a und b einer Stufe, in beiden Schuljahren derselbe Wahlgang je Person.
+                if ($elective && $index % 2 === 1) {
+                    continue;
                 }
+                $indices = $elective ? [$index, $index + 1] : [$index];
+                $name = $code . ' ' . ($elective ? $classPlan['grade'] . 'a/b Fiktiv' : $classPlan['name']);
+                $group = $groups->create($actor, TeachingGroupInput::fromInput($years[$classPlan['year']]->id, $subjects[$code]->id,
+                    $name, array_map(static fn (int $i): string => $classIds[$i], $indices)));
+                $teacherAssignments->create($actor, $group->id, $accounts['teachers'][$assignment++ % 40], $span['starts_on'], $span['ends_on']);
+                // Die normalen Dienste unterstuetzen verschachtelte Transaktionen (wie beim CSV-Import).
+                // Ein Commit pro Fachgruppe vermeidet tausende einzelne Platten-Synchronisationen.
+                Transactions::run(function () use ($indices, $plan, $elective, $code, $groupMemberships, $actor, $group, $studentIds, $span): void {
+                    foreach ($indices as $classIndex) {
+                        foreach ($plan->classes[$classIndex]['students'] as $student) {
+                            if (($elective && $plan->students[$student]['elective'] !== $code)
+                                || ($code === 'REL' && $student % 2 !== 0) || ($code === 'ETH' && $student % 2 === 0)) {
+                                continue;
+                            }
+                            $groupMemberships->create($actor, $group->id, $studentIds[$student], $span['starts_on'], $span['ends_on']);
+                        }
+                    }
+                });
                 $counts['teaching_groups']++;
             }
         }
-        // Erziehungsberechtigte (Ticket #100): ueber den normalen Weg dem Kind zugeordnet, Einsicht und Kontakt an, ab Schuljahresbeginn,
-        // mit erkennbar fiktiven Kontaktdaten.
         $guardians = new Guardians();
         foreach ($plan->guardians as $guardian) {
-            $link = $guardians->add(
-                $actor,
-                $studentIds[$guardian['student']],
+            $startsOn = TestDataPlan::YEARS[$plan->students[$guardian['student']]['entry_year']]['starts_on'];
+            $link = $guardians->add($actor, $studentIds[$guardian['student']],
                 PersonChoice::create(PersonName::fromInput($guardian['first_name'], $guardian['last_name']), allowDuplicate: true),
-                $guardian['relationship'],
-                true,
-                true,
-                TestDataPlan::STARTS_ON,
-                null,
-            );
+                $guardian['relationship'], true, true, $startsOn, null);
             $guardians->setContactDetails($actor, $link->guardianId, ContactDetails::fromInput(
                 [['label' => 'mobile', 'number' => $guardian['phone']]],
-                ['street' => $guardian['street'], 'postal_code' => TestDataPlan::POSTAL_CODE, 'city' => TestDataPlan::CITY],
-            ));
-            $counts['guardians']++;
+                ['street' => $guardian['street'], 'postal_code' => TestDataPlan::POSTAL_CODE, 'city' => TestDataPlan::CITY]));
         }
-        return $counts;
+        // Synthetische Historie am damaligen Stichtag durch denselben fachlichen Austrittsdienst wiedergeben.
+        $historicalStudents = new Students(clock: new FixedClock(TestDataPlan::YEARS[0]['ends_on']));
+        $currentStudents = [];
+        foreach ($plan->students as $index => $student) {
+            if ($student['leaves']) {
+                $historicalStudents->leave($actor, $studentIds[$index], TestDataPlan::YEARS[0]['ends_on']);
+                $counts['leavers']++;
+            } else {
+                $currentStudents[] = $studentIds[$index];
+            }
+        }
+        return array_merge($counts, (new TestDataInventory())->create($accounts['teachers'], $currentStudents));
     }
 }

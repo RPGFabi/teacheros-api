@@ -18,6 +18,19 @@ final class TestTokens
     private static array $keys = [];
     private static ?string $publicKeyPath = null;
 
+    /** Nur fuer den lokalen Auth-Stub: derselbe fluechtige Testschluessel, niemals eingecheckt. */
+    public static function privateKeyPath(): string
+    {
+        static $path = null;
+        if ($path === null) {
+            $path = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'teacheros_test_private_' . bin2hex(random_bytes(4)) . '.pem';
+            openssl_pkey_export(self::key('own'), $pem);
+            file_put_contents($path, $pem);
+            register_shutdown_function(static fn () => @unlink($path));
+        }
+        return $path;
+    }
+
     /** Pfad zur PEM-Datei mit dem oeffentlichen Schluessel der eigenen Schule. */
     public static function publicKeyPath(): string
     {

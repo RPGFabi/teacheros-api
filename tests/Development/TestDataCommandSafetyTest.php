@@ -55,16 +55,27 @@ final class TestDataCommandSafetyTest extends TestCase
         $this->assertStringContainsString('--seed', $result['err']);
     }
 
+    public function testSetupPrueftUmgebungUndPasswortVorJedemDienstzugriff(): void
+    {
+        foreach ([['production', 'true', 'Synthetic-Test-Password-140!'], ['dev', 'false', 'Synthetic-Test-Password-140!'], ['dev', 'true', '']] as [$environment, $enabled, $password]) {
+            $result = $this->command(['--mode=seed'], ['APP_ENV' => $environment, 'TEST_DATA_GENERATOR_ENABLED' => $enabled, 'TEST_DATA_PASSWORD' => $password], 'setup/run.php');
+            $this->assertSame(3, $result['code'], $result['out'] . $result['err']);
+            $this->assertStringContainsString($password === '' ? 'test_data_password_missing' : 'test_data_disabled', $result['err']);
+            $this->assertSame('', $result['out']);
+        }
+    }
+
     /** @return array{code:int,out:string,err:string} */
-    private function command(array $arguments, array $env): array
+    private function command(array $arguments, array $env, string $entry = 'bin/generate-test-data.php'): array
     {
         $root = dirname(__DIR__, 2);
         // Unerreichbare Dienste: selbst die Fehlersperren duerfen keine Verbindung versuchen.
-        $process = proc_open([PHP_BINARY, $root . '/bin/generate-test-data.php', ...$arguments], [
+        $process = proc_open([PHP_BINARY, $root . '/' . $entry, ...$arguments], [
             1 => ['pipe', 'w'], 2 => ['pipe', 'w'],
         ], $pipes, $root, array_merge(getenv(), [
             'DB_HOST' => '127.0.0.1', 'DB_PORT' => '1', 'DB_NAME' => 'unreachable', 'DB_USER' => 'unreachable',
             'DB_PASSWORD' => 'unreachable', 'AUTH_SERVICE_URL' => 'http://127.0.0.1:1', 'LOG_LEVEL' => 'off',
+            'TEST_DATA_PASSWORD' => 'Synthetic-Test-Password-140!',
         ], $env));
         $out = stream_get_contents($pipes[1]);
         $err = stream_get_contents($pipes[2]);

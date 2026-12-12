@@ -61,6 +61,10 @@ if ($path === '/__stub/calls') {
 }
 
 $routes = ['/internal/users/invite' => 'invite', '/internal/users/delete' => 'delete', '/internal/users/disable-login' => 'disable-login', '/internal/users/enable-login' => 'enable-login', '/internal/users/mfa-requirement' => 'mfa-requirement', '/internal/users/revoke-sessions' => 'revoke-sessions', '/internal/users/mfa-reset' => 'mfa-reset'];
+if (getenv('AUTH_STUB_DEVELOPMENT') === 'true') {
+    $routes['/acceptInvite'] = 'acceptInvite';
+    $routes['/login'] = 'login';
+}
 if ($method !== 'POST' || !isset($routes[$path])) {
     $reply(404, ['error' => 'Not found']);
 }
@@ -70,10 +74,11 @@ $kind = $routes[$path];
 $timestamp = $header('X-Internal-Timestamp');
 $nonce = $header('X-Internal-Nonce');
 $expected = 'sha256=' . hash_hmac('sha256', $timestamp . '.' . $nonce . '.' . $raw, $secret);
-$signatureOk = $secret !== '' && $timestamp !== '' && $nonce !== ''
+$publicEndpoint = in_array($path, ['/acceptInvite', '/login'], true);
+$signatureOk = $publicEndpoint || ($secret !== '' && $timestamp !== '' && $nonce !== ''
     && hash_equals($expected, $header($signatureHeader))
     && abs(time() - (int) $timestamp) <= $maxAge
-    && !isset($state['nonces'][$nonce]);
+    && !isset($state['nonces'][$nonce]));
 
 $payload = json_decode($raw, true);
 $state['calls'][] = [
@@ -91,6 +96,7 @@ if (!$signatureOk) {
     $reply(401, ['error' => 'Invalid signature']);
 }
 
+$state['script'][$kind] ??= [];
 $scripted = array_shift($state['script'][$kind]);
 if ($scripted !== null) {
     $save($state);
@@ -117,6 +123,32 @@ $idOf = static function (string $key) use ($uuid, &$state): string {
     return $uuid($generation === 0 ? $key : "$key#$generation");
 };
 
+if ($kind === 'acceptInvite') {
+    $key = $state['codes'][$payload['code'] ?? ''] ?? null;
+    if ($key === null || isset($state['passwords'][$key]) || !is_string($payload['password'] ?? null) || $payload['password'] === '') {
+        $save($state);
+        $reply(400, ['code' => 'invalid_invite']);
+    }
+    $state['passwords'][$key] = hash('sha256', $payload['password']);
+    $save($state);
+    $reply(200, ['ok' => 'Konto eingerichtet']);
+}
+if ($kind === 'login') {
+    $key = $payload['login'] ?? '';
+    if (!isset($state['passwords'][$key]) || !hash_equals($state['passwords'][$key], hash('sha256', $payload['password'] ?? ''))) {
+        $save($state);
+        $reply(401, ['error' => 'Login abgelehnt']);
+    }
+    $b64 = static fn (string $value): string => rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+    $input = $b64(json_encode(['alg' => 'RS256', 'typ' => 'JWT'])) . '.' . $b64(json_encode([
+        'sub' => $idOf($key), 'iss' => getenv('AUTH_STUB_ISSUER'), 'aud' => getenv('AUTH_STUB_AUDIENCE'),
+        'typ' => 'access', 'iat' => time(), 'exp' => time() + 900, 'usedMFA' => false,
+    ]));
+    openssl_sign($input, $signature, file_get_contents(getenv('AUTH_STUB_SIGNING_KEY')), OPENSSL_ALGO_SHA256);
+    $save($state);
+    $reply(200, ['ok' => 'User logged in', 'token' => $input . '.' . $b64($signature)]);
+}
+
 if ($kind === 'invite') {
     if (($payload['event'] ?? null) !== 'user.invite') {
         $save($state);
@@ -125,10 +157,17 @@ if ($kind === 'invite') {
     $key = strtolower((string) ($payload['email'] ?? $payload['username'] ?? ''));
     $created = !isset($state['invited'][$key]);
     $state['invited'][$key] = true;
+    $development = [];
+    if (getenv('AUTH_STUB_DEVELOPMENT') === 'true') {
+        $code = implode('-', str_split(strtoupper(substr(hash('sha256', $key), 0, 12)), 4));
+        $state['codes'][$code] = $key;
+        $development = ['invite_code' => isset($state['passwords'][$key]) ? null : $code];
+    }
     $save($state);
     $reply(200, [
         'ok' => true, 'public_user_id' => $idOf($key), 'created' => $created, 'already_active' => false,
         'expires_at' => gmdate('Y-m-d\TH:i:s\Z', time() + 72 * 3600), // wie der echte Dienst (ISO 8601, UTC)
+        ...$development,
     ]);
 }
 

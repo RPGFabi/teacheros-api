@@ -34,5 +34,6 @@ try {
     exit(1);
 }
 
-echo "Testdaten erstellt (Seed {$options->seed}): {$counts['classes']} Klassen, {$counts['students']} Schueler/innen, {$counts['guardians']} Erziehungsberechtigte, {$counts['teachers']} eingeladene Lehrkraefte, {$counts['teaching_groups']} Fachgruppen.\n";
+echo "Testdaten erstellt (Seed {$options->seed}): {$counts['school_years']} Schuljahre, {$counts['classes']} Klassen, {$counts['students']} Schueler/innen, {$counts['guardians']} Erziehungsberechtigte, {$counts['teachers']} aktive Lehrkraefte, {$counts['teaching_groups']} Fachgruppen.\n";
+echo "Verwaltung: {$counts['school_leaders']} Schulleitungen, {$counts['secretariat']} Sekretariatskonten, {$counts['school_admins']} Schuladmin. Inventar: {$counts['inventory_areas']} Bereiche, {$counts['book_copies']} Buchexemplare, {$counts['book_loans']} Beispielausleihen.\n";
 echo "Erziehungsberechtigte sind Personen ohne Konto, dem Kind zugeordnet (Einsicht und Kontakt an), mit fiktiven Kontaktdaten. Siehe docs/test-data-generator.md.\n";
