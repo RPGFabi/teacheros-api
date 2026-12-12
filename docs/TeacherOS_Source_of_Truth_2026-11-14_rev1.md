@@ -666,8 +666,8 @@ Die Tabellen sind **Zielmodell**, nicht Auftrag, alle schon in P0 anzulegen. In 
 | `user_student_links` | `user_id`, `student_id` – **nicht** in `students` fest integrieren | P3 |
 | `teachers` | `id`, ggf. `user_id`, schulische Personalkennung | P3/P4 |
 | `teacher_group_assignments` | `teacher_id`, `group_id`, Gültigkeitszeitraum/Rolle | P3 |
-| `guardians` | Kontakt-/Identitätsdaten von Erziehungsberechtigten | P3 |
-| `student_guardians` | Beziehung, Kontaktbefugnis, verifizierter Berechtigungsumfang, Gültigkeit | P3 |
+| `guardians` | entfällt (17.19): Erziehungsberechtigte sind Personen; Kontaktdaten in `person_phones`/`person_addresses` | P3 |
+| `student_guardians` | Beziehung, Einsicht, Kontakt, Gültigkeit (17.19, umgesetzt mit #100) | P3 |
 | `external_identities` | `source_system`, `source_school_id`, `external_key`, `entity_type`, `entity_id` | P3 |
 | `import_batches` / `import_changes` | Quelle, Hash, Vorschau, Konflikte, Freigabe, Ergebnis | P0 einfach/P3 voll |
 | `roles` / `role_assignments` | Rolle + Scope (Schule, Klasse, Gruppe, Kind), Zeitraum | P3 |
@@ -1900,6 +1900,18 @@ Diese Revision ersetzt in 17.9 die Sätze zum letzten Schuladmin und zu weiteren
 6. **SPÄTER:** Die Verknüpfung von Konto und Person ist Ticket #99, die zentrale Notfall-Recovery der Plattform Ticket #102.
 
 ---
+
+### 17.19 Revision 4 – Erziehungsberechtigte (12.12.2026)
+
+Diese Revision konkretisiert 17.9 (Eltern) und ersetzt im Datenmodell die Tabelle `guardians`. Begriffe: `GLOSSARY.md` (Erziehungsberechtigte/r, Einsicht, Kontakt, Notfallkontakt, Person). Umsetzung: Ticket #100, ADR 0010.
+
+1. **VERBINDLICH – Zuordnung statt Datensatz:** Erziehungsberechtigte/r ist eine Person, die mindestens einem Kind zugeordnet ist. Beliebig viele auf beiden Seiten; auch eine Lehrkraft kann Elternteil sein. Erfasst wird von der Schüler/in aus, mit dem Dublettenhinweis (#99). Bei Alleinerziehenden wird nur eine Person erfasst; ein zweites Elternteil wird weder verlangt noch als fehlend angezeigt.
+2. **VERBINDLICH – Je Zuordnung:** Beziehung (Mutter, Vater, Vormund, Pflegeperson, Sonstige), Einsicht ja/nein, Kontakt ja/nein, gültig von/bis (Ende optional). Einsicht und Kontakt stehen anfangs auf „ja“, sind unabhängig und je mit einem Tooltip erklärt. Ein Feld „sorgeberechtigt“ und ein Freitext für Begründungen gibt es nicht.
+3. **VERBINDLICH – Wirkung und Historie:** Änderungen an Einsicht und Kontakt wirken sofort, auch in laufenden Sitzungen; ein Enddatum wirkt ab dem Folgetag. Nach dem Austritt des Kindes gibt die Zuordnung ab dem Folgetag keine Einsicht mehr, nach einer Rückkehr wieder; Konten werden nicht automatisch deaktiviert. Löschen nur am Tag der Anlage, danach beenden. Mit 18 endet nichts automatisch.
+4. **VERBINDLICH – Kontaktdaten:** Telefonnummern (mehrere, je mobil/privat/Arbeit) und eine Postadresse hängen an der Person, beides freiwillig. Weitere Notfallkontakte je Kind mit genau Name, Beziehung und Nummer; keine Person, kein Konto.
+5. **VERBINDLICH – Rechte:** „Erziehungsberechtigte ansehen“ und „Erziehungsberechtigte verwalten“ (auch Kontaktdaten und Notfallkontakte); anfangs nur Admin und Schuladmin. Niemand ändert Zuordnungen, in denen er oder sie selbst das Elternteil ist. Audit je Änderung mit Kennungen, ohne Telefonnummern und Adressen.
+6. **OFFEN – vor dem Echtbetrieb:** Rechtslage zur Einsicht bei volljährigen Schüler/innen (17.13, 18); Aufbewahrung und Löschung der Kontaktdaten (17.13); Benachrichtigung der Eltern bei Rechteänderungen (17.9) kommt mit dem Nachrichtenmodul, bis dahin nur Audit.
+7. **SPÄTER:** Elternportal, CSV-Import von Eltern, Einladung der Eltern (#29), Sicht der Lehrkräfte.
 
 ## 18. Bewusst nicht vertiefte Punkte und Grenzen der Spezifikation
 

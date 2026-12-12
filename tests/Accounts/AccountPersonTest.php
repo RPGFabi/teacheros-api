@@ -214,6 +214,8 @@ final class AccountPersonTest extends TestCase
         $this->assertSame([[
             'id' => self::PERSON_A, 'first_name' => 'Anna', 'last_name' => 'Alt', 'has_account' => false, 'details_visible' => true,
             'is_student' => true, 'birth_date' => '2012-03-04', 'class_name' => '7a',
+            // Kinder (Ticket #100): der Schuladmin darf Erziehungsberechtigte sehen; Anna hat keine.
+            'children' => [],
         ]], $r['json']['candidates']);
         $this->assertSame([], $this->stub->inviteCalls());
         $this->assertCount(1, $this->app->persons(), 'nichts wird still zusammengefuehrt oder angelegt');
@@ -244,6 +246,8 @@ final class AccountPersonTest extends TestCase
         $this->assertSame([
             'id' => self::PERSON_A, 'first_name' => 'Anna', 'last_name' => 'Alt', 'has_account' => false, 'details_visible' => false,
             'is_student' => null, 'birth_date' => null, 'class_name' => null,
+            // Ohne guardians.view keine Kinder (Ticket #100).
+            'children' => null,
         ], $r['json']['candidates'][0]);
         $this->assertStringNotContainsString('2012-03-04', $r['body']);
     }

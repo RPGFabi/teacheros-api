@@ -320,6 +320,28 @@ return static function (ApiRouter $router, ExtensionPoints $points): void {
         ModuleGate::route(ModuleCatalog::CORE, []),
     );
 
+    // Erziehungsberechtigte (Ticket #100): unter `observe` (Modulpruefung vor den Rechten) und, unter `core`, mit der Test-Uhr
+    // (TEST_TODAY) unter /api/test/dated/... . Dazu die serverseitige Pruefung der Einsicht: darf die Person `person` (oder, ohne
+    // Angabe, das angemeldete Konto) heute Daten des Kindes `id` sehen, und darf die Schule sie kontaktieren?
+    $guardianClock = is_string($today) && $today !== '' ? new FixedClock($today) : new \TeacherOS\Shared\Clock\SystemClock();
+    \TeacherOS\Modules\Guardians\GuardianRoutes::register($router, (new \TeacherOS\Modules\Guardians\GuardiansModule())->controller(), ModuleCatalog::OBSERVE, '/api/test/observe');
+    \TeacherOS\Modules\Guardians\GuardianRoutes::register($router, (new \TeacherOS\Modules\Guardians\GuardiansModule())->controller($guardianClock), ModuleCatalog::CORE, '/api/test/dated');
+    $router->get(
+        '/api/test/guardian-access/:id',
+        static function (Request $request, Response $response) use ($guardianClock): void {
+            $access = new \TeacherOS\Modules\Guardians\GuardianAccess($guardianClock);
+            $student = (string) $request->getParam('id');
+            $person = $request->getQuery('person');
+            if (is_string($person) && $person !== '') {
+                $response->json(['view' => $access->personMayView($person, $student), 'contact' => $access->personMayBeContacted($person, $student)]);
+                return;
+            }
+            $account = \TeacherOS\Shared\Security\AuthenticationMiddleware::current()->account->publicUserId;
+            $response->json(['view' => $access->accountMayView($account, $student)]);
+        },
+        ModuleGate::route(ModuleCatalog::CORE, []),
+    );
+
     // Inventar (Ticket #86): unter `observe` (Modulpruefung vor den Rechten) und, unter dem echten Modul, mit der Test-Uhr (TEST_TODAY).
     $inventory = new InventoryModule();
     InventoryRoutes::register($router, $inventory->services($points), ModuleCatalog::OBSERVE, '/api/test/observe-inventory');

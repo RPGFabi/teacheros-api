@@ -25,4 +25,4 @@ Für #99 verknüpfen wir jedes **Konto** mit genau einer **Person** (`accounts.p
 
 - Lehrkräfte bekommen eine Person und damit einen Namen. Lehrkraft-Zuordnungen und Klassenleitungen bleiben vorerst am Konto (ADR 0007); das Umhängen auf die Person ist ein späteres Ticket, eine Datenmigration ohne neue fachliche Regeln.
 - ADR 0008 sah die Verknüpfung Konto ↔ Person mit #29 vor; sie kommt mit #99 vorher.
-- Erziehungsberechtigte und ihre Zuordnung zu Kindern sowie das Zusammenführen doppelter Personen folgen in eigenen Tickets.
+- Erziehungsberechtigte und ihre Zuordnung zu Kindern sind mit #100 umgesetzt (ADR 0010); das Zusammenführen doppelter Personen folgt in einem eigenen Ticket.

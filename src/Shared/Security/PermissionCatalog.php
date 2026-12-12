@@ -37,6 +37,10 @@ final class PermissionCatalog
     public const TEACHER_ASSIGNMENTS_MANAGE = 'teacher_assignments.manage';
     public const STUDENTS_VIEW = 'students.view';
     public const STUDENTS_MANAGE = 'students.manage';
+    /** Erziehungsberechtigte, ihre Kontaktdaten und weitere Notfallkontakte ansehen (Ticket #100). */
+    public const GUARDIANS_VIEW = 'guardians.view';
+    /** Erziehungsberechtigte zuordnen, aendern, beenden, auch Kontaktdaten und weitere Notfallkontakte (Ticket #100). */
+    public const GUARDIANS_MANAGE = 'guardians.manage';
     public const TEACHING_VIEW = 'teaching.view';
     public const INVENTORY_VIEW = 'inventory.view';
     public const INVENTORY_MANAGE = 'inventory.manage';
@@ -97,6 +101,8 @@ final class PermissionCatalog
             ['key' => self::TEACHER_ASSIGNMENTS_MANAGE, 'name' => 'Lehrkraft-Zuordnungen verwalten', 'group' => self::GROUP_MASTER_DATA],
             ['key' => self::STUDENTS_VIEW, 'name' => 'Schüler/innen ansehen', 'group' => self::GROUP_MASTER_DATA],
             ['key' => self::STUDENTS_MANAGE, 'name' => 'Schüler/innen verwalten', 'group' => self::GROUP_MASTER_DATA],
+            ['key' => self::GUARDIANS_VIEW, 'name' => 'Erziehungsberechtigte ansehen', 'group' => self::GROUP_MASTER_DATA],
+            ['key' => self::GUARDIANS_MANAGE, 'name' => 'Erziehungsberechtigte verwalten', 'group' => self::GROUP_MASTER_DATA],
             ['key' => self::TEACHING_VIEW, 'name' => 'Eigenen Unterricht einsehen', 'group' => self::GROUP_TEACHING],
             ['key' => self::INVENTORY_VIEW, 'name' => 'Inventar ansehen', 'group' => self::GROUP_INVENTORY],
             ['key' => self::INVENTORY_MANAGE, 'name' => 'Inventarbereiche verwalten', 'group' => self::GROUP_INVENTORY],

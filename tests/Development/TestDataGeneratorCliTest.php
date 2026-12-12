@@ -52,7 +52,7 @@ final class TestDataGeneratorCliTest extends TestCase
         $result = $this->generate();
         $this->assertSame(0, $result['code'], $result['out'] . $result['err']);
         $this->assertStringContainsString('Seed 22', $result['out']);
-        $this->assertStringContainsString('Erziehungsberechtigte sind Personen ohne Konto', $result['out']);
+        $this->assertStringContainsString('Erziehungsberechtigte sind Personen ohne Konto, dem Kind zugeordnet', $result['out']);
         $pdo = $this->app->pdo();
         $this->assertSame([[TestDataPlan::STARTS_ON, TestDataPlan::ENDS_ON]], $pdo->query('SELECT starts_on, ends_on FROM school_years')->fetchAll(\PDO::FETCH_NUM));
         $counts = $pdo->query('SELECT c.id, COUNT(m.id) AS members FROM classes c LEFT JOIN class_memberships m ON m.class_id = c.id GROUP BY c.id')->fetchAll(\PDO::FETCH_ASSOC);
@@ -79,6 +79,14 @@ final class TestDataGeneratorCliTest extends TestCase
         $studentNames = $pdo->query('SELECT p.last_name FROM persons p JOIN students s ON s.person_id = p.id')->fetchAll(\PDO::FETCH_COLUMN);
         $this->assertEqualsCanonicalizing(array_unique($studentNames), array_unique(array_column($guardians, 'last_name')));
         $this->assertStringContainsString(count($guardians) . ' Erziehungsberechtigte', $result['out']);
+        // Ticket #100: jede erziehungsberechtigte Person ist genau einem Kind zugeordnet, jedes Kind hat eine oder zwei, alle mit
+        // erkennbar fiktiven Kontaktdaten.
+        $this->assertSame(count($guardians), (int) $pdo->query('SELECT COUNT(*) FROM student_guardians WHERE can_view = 1 AND can_contact = 1 AND valid_until IS NULL')->fetchColumn());
+        $this->assertSame(count($guardians), (int) $pdo->query('SELECT COUNT(DISTINCT guardian_id) FROM student_guardians')->fetchColumn());
+        $this->assertSame($students, (int) $pdo->query('SELECT COUNT(DISTINCT student_id) FROM student_guardians')->fetchColumn());
+        $this->assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM person_phones WHERE `number` NOT LIKE '030 23125 %'")->fetchColumn());
+        $this->assertSame(0, (int) $pdo->query("SELECT COUNT(*) FROM person_addresses WHERE postal_code <> '00000' OR city <> 'Musterstadt (fiktiv)' OR street NOT LIKE 'Fiktivweg %'")->fetchColumn());
+        $this->assertSame(count($guardians), (int) $pdo->query('SELECT COUNT(*) FROM person_addresses')->fetchColumn());
 
         // Die ueblichen Service-Audits belegen auch Rollenvergabe und saemtliche Zuordnungen.
         $expectedAudit = [
@@ -87,6 +95,7 @@ final class TestDataGeneratorCliTest extends TestCase
             'class_membership.created' => $students, 'class_leader.created' => 2,
             'teaching_group.created' => 6, 'teacher_assignment.created' => 6,
             'teaching_group_membership.created' => $students * 3,
+            'guardian_link.created' => count($guardians), 'person.contact_updated' => count($guardians),
         ];
         $actual = array_count_values(array_column($this->app->auditLog(), 'action'));
         ksort($expectedAudit);
@@ -225,6 +234,8 @@ final class TestDataGeneratorCliTest extends TestCase
             'SELECT g.name, p.first_name, m.valid_from, m.valid_until FROM teaching_group_memberships m JOIN teaching_groups g ON g.id = m.teaching_group_id JOIN persons p ON p.id = m.student_id ORDER BY g.name, p.first_name',
             'SELECT c.name, a.login_name, l.valid_from, l.valid_until FROM class_leaders l JOIN classes c ON c.id = l.class_id JOIN accounts a ON a.public_user_id = l.account_id ORDER BY c.name, a.login_name',
             'SELECT g.name, a.login_name, t.valid_from, t.valid_until FROM teacher_assignments t JOIN teaching_groups g ON g.id = t.teaching_group_id JOIN accounts a ON a.public_user_id = t.account_id ORDER BY g.name, a.login_name',
+            'SELECT s.first_name, p.first_name, g.relationship, g.can_view, g.can_contact, g.valid_from, g.valid_until FROM student_guardians g JOIN persons s ON s.id = g.student_id JOIN persons p ON p.id = g.guardian_id ORDER BY p.first_name',
+            'SELECT p.first_name, f.label, f.number, a.street, a.postal_code, a.city FROM persons p JOIN person_phones f ON f.person_id = p.id JOIN person_addresses a ON a.person_id = p.id ORDER BY p.first_name',
         ];
         return array_map(fn (string $sql): array => $this->app->pdo()->query($sql)->fetchAll(\PDO::FETCH_NUM), $queries);
     }
@@ -234,7 +245,7 @@ final class TestDataGeneratorCliTest extends TestCase
         $snapshot = [];
         foreach (['accounts', 'persons', 'students', 'school_years', 'classes', 'subjects', 'teaching_groups',
             'teaching_group_classes', 'class_memberships', 'teaching_group_memberships', 'class_leaders', 'teacher_assignments',
-            'school_settings', 'module_entitlements', 'permission_user_roles', 'permission_user_overrides', 'audit_log'] as $table) {
+            'school_settings', 'module_entitlements', 'student_guardians', 'person_phones', 'person_addresses', 'permission_user_roles', 'permission_user_overrides', 'audit_log'] as $table) {
             $rows = $this->app->pdo()->query("SELECT * FROM $table")->fetchAll(\PDO::FETCH_ASSOC);
             sort($rows);
             $snapshot[$table] = $rows;
