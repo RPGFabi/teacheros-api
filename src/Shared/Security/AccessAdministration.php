@@ -44,20 +44,24 @@ final class AccessAdministration
         $this->accountActions = new AccountActions($audit, $transaction);
     }
 
-    // --- Zuweisung von Rollen (Tickets #34, #35) ---
+    // --- Zuweisung von Rollen (Tickets #34, #98) ---
 
-    /** Vergibt die Rolle Schuladmin. Hat das Konto sie schon, geschieht nichts (kein doppelter Audit-Eintrag). */
-    public function grantInitialAdmin(string $publicUserId, Actor $actor): void
+    /**
+     * Macht ein Konto zum Schuladmin-Konto (nur CLI, {@see \TeacherOS\Modules\Accounts\AccountInvitations}). Hat das Konto die Rolle
+     * schon, geschieht nichts (kein doppelter Audit-Eintrag). Es gibt hoechstens eines, auch bei gleichzeitigen Aufrufen
+     * ({@see SchuladminAccount}).
+     *
+     * @throws CodedException `admin_exists` (409)
+     */
+    public function grantSchuladmin(string $publicUserId, Actor $actor): void
     {
-        $this->assignments->grantInitialAdmin($publicUserId, $actor);
+        $this->assignments->grantSchuladmin($publicUserId, $actor);
     }
 
     /**
      * Entzieht einem Konto alle Rollen und setzt alle Einzelrechte zurueck (z. B. wenn eine nie angenommene Einladung
-     * ersetzt wird). Prueft P3 ({@see self::ensureAdminRemains()}, als Erstes: Rolle vor Konto) und schreibt je Rolle
-     * `role.revoked` (Rollenschluessel, -name) und je Einzelrecht `permission.override_cleared` (Recht, Modus).
-     *
-     * @throws CodedException `last_admin` (409)
+     * oder der Zugang des Schuladmins neu ausgestellt wird; nur CLI). Schreibt je Rolle `role.revoked` (Rollenschluessel, -name) und
+     * je Einzelrecht `permission.override_cleared` (Recht, Modus).
      */
     public function revokeAllRoles(string $publicUserId, Actor $actor): void
     {
@@ -66,12 +70,12 @@ final class AccessAdministration
 
     /**
      * Vergibt einem Konto eine Rolle oder entzieht sie ihm, einzeln (Ticket #34); andere Rollen und Einzelrechte bleiben. Hat das
-     * Konto die Rolle schon bzw. nicht, geschieht nichts (kein Audit-Eintrag). Prueft P2, P3, P6 und "Schuladmin ohne
-     * Einzelrechte" ({@see RoleAssignmentRules}), berechnet `mfa_required` neu und schreibt `role.assigned` bzw. `role.revoked`
+     * Konto die Rolle schon bzw. nicht, geschieht nichts (kein Audit-Eintrag). Prueft die Sonderregel zu Schuladmin und Admin, P2, P6 und
+     * "Schuladmin und Admin ohne Einzelrechte" ({@see RoleAssignmentRules}), berechnet `mfa_required` neu und schreibt `role.assigned` bzw. `role.revoked`
      * mit Rollenschluessel und -name, alles in einer Transaktion.
      *
-     * @throws CodedException `account_not_found`, `role_not_found` (404); `self_escalation`, `permission_not_held` (403);
-     *                        beim Vergeben `student_role_exclusive`, `admin_overrides_forbidden` (409); beim Entziehen `last_admin` (409)
+     * @throws CodedException `account_not_found`, `role_not_found` (404); `schuladmin_protected` (409); `schuladmin_required`,
+     *                        `self_escalation`, `permission_not_held` (403); beim Vergeben `student_role_exclusive`, `admin_overrides_forbidden` (409)
      */
     public function changeRole(Actor $actor, string $targetId, string $roleId, RoleAssignmentAction $action): void
     {
@@ -88,22 +92,6 @@ final class AccessAdministration
     public function revokeRole(Actor $actor, string $targetId, string $roleId): void
     {
         $this->changeRole($actor, $targetId, $roleId, RoleAssignmentAction::Revoke);
-    }
-
-    /**
-     * P3 als eigene Operation (Ticket #35): stellt sicher, dass nach einer Aktion, die den Konten $leavingIds die Rolle
-     * Schuladmin oder den Status `active` nimmt, mindestens ein aktiver Schuladmin uebrig bleibt.
-     *
-     * Aufruf in der Transaktion der Aktion (sonst oeffnet sie eine eigene), als ERSTES, bevor das Zielkonto gesperrt wird:
-     * Sie sperrt zuerst die Rolle Schuladmin (Mutex), dann die aktiven Admin-Konten, und liest danach den neuesten Stand.
-     * Konten, die kein aktiver Schuladmin sind, aendern den Bestand nicht (nie eine Ablehnung).
-     *
-     * @param list<string> $leavingIds public_user_ids der Konten, die als aktive Schuladmins ausscheiden wuerden
-     * @throws CodedException `last_admin` (409)
-     */
-    public function ensureAdminRemains(array $leavingIds): void
-    {
-        $this->assignments->ensureAdminRemains($leavingIds);
     }
 
     // --- Einzelrechte (Ticket #36) ---
@@ -143,8 +131,7 @@ final class AccessAdministration
      * keine eigene Transaktion offen haben: nach dem lokalen Commit folgt der Aufruf an den Anmeldedienst (ADR 0002 B2).
      *
      * - `Deactivate`: setzt Status, Grund `admin_locked`, `inactive_since` und `sessions_valid_after`, schreibt `account.deactivated`
-     *   (`reason`); Rollen und Einzelrechte bleiben. Sperrreihenfolge: Mutex der Schuladmins ({@see LastAdminGuard::lockMutex()}),
-     *   Zielkonto, Admin-Zeilen. Danach `disable-login` ({@see OpenCalls}); scheitert er, bleibt die Deaktivierung, das Konto
+     *   (`reason`); Rollen und Einzelrechte bleiben. Danach `disable-login` ({@see OpenCalls}); scheitert er, bleibt die Deaktivierung, das Konto
      *   traegt "Abgleich offen".
      * - `Reactivate`: zuerst `enable-login` (synchron), erst bei Erfolg lokal `active` und `account.reactivated`; lehnt der Dienst
      *   ab oder ist er nicht erreichbar, aendert sich lokal nichts.
@@ -153,13 +140,13 @@ final class AccessAdministration
      *   bleibt der Aufruf offen und jedes Token des Kontos abgelehnt ({@see TokenBlockingCall}).
      * - `ResyncLogin`: holt alle offenen Aufrufe in fester Reihenfolge nach ({@see OpenCalls::resync()}), ohne Audit-Eintrag.
      *
-     * @throws CodedException `account_not_found` (404); `forbidden`, `permission_not_held` (403); der Fehlercode gegen sich selbst,
-     *                        `account_not_active`, `account_not_inactive`, `last_admin`, `sync_not_pending` (409); Ablehnungen des
+     * @throws CodedException `account_not_found` (404); `forbidden`, `schuladmin_required`, `permission_not_held` (403); der Fehlercode gegen sich selbst, `schuladmin_protected`,
+     *                        `account_not_active`, `account_not_inactive`, `sync_not_pending` (409); Ablehnungen des
      *                        Anmeldedienstes (z. B. 409 `self_deleted`, `email_unconfirmed`) und 502 `auth_unavailable` beim Reaktivieren und Abgleich
      */
-    public function performAccountAction(Actor $actor, AccountAction $action, string $targetId, AuthServiceClient $authService = new AuthServiceClient()): void
+    public function performAccountAction(Actor $actor, AccountAction $action, string $targetId, AuthServiceClient $authService = new AuthServiceClient(), ?string $onlyOperation = null): void
     {
-        $this->accountActions->perform($actor, $action, $targetId, $authService);
+        $this->accountActions->perform($actor, $action, $targetId, $authService, $onlyOperation);
     }
 
     public function deactivateAccount(Actor $actor, string $targetId, AuthServiceClient $authService = new AuthServiceClient()): void
@@ -180,6 +167,16 @@ final class AccessAdministration
     public function resetTotp(Actor $actor, string $targetId, AuthServiceClient $authService = new AuthServiceClient()): void
     {
         $this->performAccountAction($actor, AccountAction::ResetTotp, $targetId, $authService);
+    }
+
+    /**
+     * Setzt nur die lokale Sitzungsgrenze des Kontos, ohne den Anmeldedienst. Fuer die Wiederherstellung des Schuladmin-Zugangs
+     * ({@see \TeacherOS\Modules\Accounts\AccountInvitations::restoreSchuladmin()}): Dort ist das Konto schon geloescht, seine
+     * Access-Tokens sollen aber sofort enden, auch wenn die neue Einladung scheitert.
+     */
+    public function endLocalSessions(string $accountId): void
+    {
+        $this->accountActions->endLocalSessions($accountId);
     }
 
     // --- Rollenpflege (Ticket #33) ---

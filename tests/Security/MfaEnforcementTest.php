@@ -243,11 +243,12 @@ final class MfaEnforcementTest extends TestCase
         $this->assertSame('mfa_enrollment_required', $this->fachlicheRoute()['json']['code']);
     }
 
-    public function testOffeneSpiegelungWirdBeimNaechstenAbgleichNachgeholt(): void
+    public function testFaelligeOffeneSpiegelungWirdBeimNaechstenAbgleichNachgeholt(): void
     {
         $this->stub->script('mfa-requirement', ['status' => 503, 'body' => ['error' => 'down']]);
         $this->assign('lehrkraft');
         $this->app->createAccount(self::OTHER, 'active');
+        $this->app->pdo()->prepare('UPDATE accounts SET mfa_sync_next_attempt_at = NOW() WHERE public_user_id = ?')->execute([self::TARGET]);
 
         $this->assign('sekretariat', self::OTHER);
 

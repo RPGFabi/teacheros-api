@@ -168,7 +168,7 @@ final class AccountRepository
     public function addOpenCall(string $publicUserId, string $operation): void
     {
         DB::getInstance()->prepare(
-            'INSERT INTO `account_open_calls` (`account_id`, `operation`) VALUES (:id, :operation) ON DUPLICATE KEY UPDATE `rejection_code` = NULL'
+            'INSERT INTO `account_open_calls` (`account_id`, `operation`) VALUES (:id, :operation) ON DUPLICATE KEY UPDATE `rejection_code` = NULL, attempts = 0, first_failed_at = NULL, last_attempt_at = NULL, next_attempt_at = NULL, paused = 0'
         )->execute(['id' => $publicUserId, 'operation' => $operation]);
     }
 
@@ -199,10 +199,14 @@ final class AccountRepository
         DB::getInstance()->prepare('DELETE FROM `accounts` WHERE `public_user_id` = :id')->execute(['id' => $publicUserId]);
     }
 
-    /** Gibt es ein aktives Konto mit der Rolle $roleKey? */
-    public function existsActiveWithRole(string $roleKey): bool
+    /** Hat das Konto die Rolle $roleKey, gleich welchen Status es hat? */
+    public function hasRole(string $publicUserId, string $roleKey): bool
     {
-        return $this->withRole($roleKey, AccountStatus::Active) !== [];
+        $stmt = DB::getInstance()->prepare(
+            'SELECT 1 FROM `permission_user_roles` ur JOIN `permission_roles` r ON r.`id` = ur.`role_id` WHERE ur.`user_uuid` = :id AND r.`role_key` = :role'
+        );
+        $stmt->execute(['id' => $publicUserId, 'role' => $roleKey]);
+        return $stmt->fetchColumn() !== false;
     }
 
     /**
@@ -240,6 +244,38 @@ final class AccountRepository
     }
 
     /**
+     * Alle Konten, die nicht deaktiviert sind (eingeladen oder aktiv), nur mit Anmeldename, nach Anmeldename: wen eine Auswahl
+     * anbieten darf (z. B. Verantwortliche eines Inventarbereichs).
+     *
+     * @return list<array{id:string,login_name:string}>
+     */
+    public function notDeactivatedRefs(): array
+    {
+        $stmt = DB::getInstance()->prepare('SELECT `public_user_id` AS id, `login_name` FROM `accounts` WHERE `status` <> :inactive ORDER BY `login_name`, `public_user_id`');
+        $stmt->execute(['inactive' => AccountStatus::Inactive->value]);
+        return $stmt->fetchAll(\PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Welche dieser Konten gibt es und sind nicht deaktiviert (eingeladen oder aktiv)? Mit $lock innerhalb einer Transaktion werden die
+     * Zeilen fuer die Dauer der Aenderung gegen ein gleichzeitiges Deaktivieren gesperrt (gemeinsame Sperre).
+     *
+     * @param list<string> $publicUserIds
+     * @return list<string> die gefundenen Kennungen
+     */
+    public function notDeactivatedIds(array $publicUserIds, bool $lock = false): array
+    {
+        if ($publicUserIds === []) {
+            return [];
+        }
+        $stmt = DB::getInstance()->prepare(
+            'SELECT `public_user_id` FROM `accounts` WHERE `status` <> ? AND `public_user_id` IN (' . implode(',', array_fill(0, count($publicUserIds), '?')) . ')' . ($lock ? ' LOCK IN SHARE MODE' : '')
+        );
+        $stmt->execute([AccountStatus::Inactive->value, ...array_values($publicUserIds)]);
+        return $stmt->fetchAll(\PDO::FETCH_COLUMN);
+    }
+
+    /**
      * Die Anmeldenamen der Konten mit diesen Kennungen (jeder Status); unbekannte fehlen. Nur der Name, keine E-Mail und kein
      * Status: fuer Ausgaben, die ein Konto nur benennen.
      *
@@ -256,25 +292,6 @@ final class AccountRepository
         );
         $stmt->execute(array_values($publicUserIds));
         return $stmt->fetchAll(\PDO::FETCH_KEY_PAIR);
-    }
-
-    /** @return list<string> public_user_ids der nur eingeladenen Konten mit der Rolle $roleKey */
-    public function invitedWithRole(string $roleKey): array
-    {
-        return $this->withRole($roleKey, AccountStatus::Invited);
-    }
-
-    /** @return list<string> */
-    private function withRole(string $roleKey, AccountStatus $status): array
-    {
-        $stmt = DB::getInstance()->prepare(
-            'SELECT a.`public_user_id` FROM `accounts` a
-             JOIN `permission_user_roles` ur ON ur.`user_uuid` = a.`public_user_id`
-             JOIN `permission_roles` r ON r.`id` = ur.`role_id`
-             WHERE r.`role_key` = :role AND a.`status` = :status ORDER BY a.`id`'
-        );
-        $stmt->execute(['role' => $roleKey, 'status' => $status->value]);
-        return array_map('strval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
     }
 
     private function findOne(string $where, string $value): ?Account
