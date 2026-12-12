@@ -666,8 +666,8 @@ Die Tabellen sind **Zielmodell**, nicht Auftrag, alle schon in P0 anzulegen. In 
 | `user_student_links` | `user_id`, `student_id` – **nicht** in `students` fest integrieren | P3 |
 | `teachers` | `id`, ggf. `user_id`, schulische Personalkennung | P3/P4 |
 | `teacher_group_assignments` | `teacher_id`, `group_id`, Gültigkeitszeitraum/Rolle | P3 |
-| `guardians` | entfällt (17.19): Erziehungsberechtigte sind Personen; Kontaktdaten in `person_phones`/`person_addresses` | P3 |
-| `student_guardians` | Beziehung, Einsicht, Kontakt, Gültigkeit (17.19, umgesetzt mit #100) | P3 |
+| `guardians` | entfällt (17.20): Erziehungsberechtigte sind Personen; Kontaktdaten in `person_phones`/`person_addresses` | P3 |
+| `student_guardians` | Beziehung, Einsicht, Kontakt, Gültigkeit (17.20, umgesetzt mit #100) | P3 |
 | `external_identities` | `source_system`, `source_school_id`, `external_key`, `entity_type`, `entity_id` | P3 |
 | `import_batches` / `import_changes` | Quelle, Hash, Vorschau, Konflikte, Freigabe, Ergebnis | P0 einfach/P3 voll |
 | `roles` / `role_assignments` | Rolle + Scope (Schule, Klasse, Gruppe, Kind), Zeitraum | P3 |
@@ -1938,7 +1938,7 @@ Diese Revision erweitert das Modul aus 17.17 und **ersetzt 17.17 Nr. 12** sowie 
 
 ---
 
-### 17.19 Revision 4 – Erziehungsberechtigte (12.12.2026)
+### 17.20 Revision 5 – Erziehungsberechtigte (12.12.2026)
 
 Diese Revision konkretisiert 17.9 (Eltern) und ersetzt im Datenmodell die Tabelle `guardians`. Begriffe: `GLOSSARY.md` (Erziehungsberechtigte/r, Einsicht, Kontakt, Notfallkontakt, Person). Umsetzung: Ticket #100, ADR 0010.
 
