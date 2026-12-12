@@ -33,10 +33,10 @@ final class AccountDeactivationTest extends TestCase
         $this->app->pdo()->exec('DROP TRIGGER IF EXISTS `t41_slow_deactivation`');
     }
 
-    private function admin(string $id = self::ADMIN, string $status = 'active'): void
+    private function admin(string $id = self::ADMIN, string $role = 'schuladmin'): void
     {
-        $this->app->createAccount($id, $status);
-        $this->app->assignRole($id, 'schuladmin');
+        $this->app->createAccount($id, 'active');
+        $this->app->assignRole($id, $role);
     }
 
     /** Ein Konto mit `accounts.deactivate` (und `accounts.view`), aber ohne Wildcard. */
@@ -189,23 +189,10 @@ final class AccountDeactivationTest extends TestCase
         $this->assertSame(200, $this->deactivate(self::TARGET, self::MANAGER)['status']);
     }
 
-    public function testNurSchuladminsDeaktivierenSchuladmins(): void
-    {
-        $this->manager();
-        $this->admin(self::ADMIN);
-        $this->admin(self::ADMIN2);
-
-        $byManager = $this->deactivate(self::ADMIN2, self::MANAGER);
-        $byAdmin = $this->deactivate(self::ADMIN2, self::ADMIN);
-
-        $this->assertSame([403, 'permission_not_held'], [$byManager['status'], $byManager['json']['code']]);
-        $this->assertSame(200, $byAdmin['status']);
-    }
-
     public function testSichSelbstDeaktivierenIst409SelfDeactivationAuchFuerAdmins(): void
     {
         $this->admin(self::ADMIN);
-        $this->admin(self::ADMIN2);
+        $this->admin(self::ADMIN2, 'admin');
         $this->manager();
 
         foreach ([[self::ADMIN, self::ADMIN], [self::MANAGER, self::MANAGER]] as [$actor, $target]) {
@@ -237,19 +224,6 @@ final class AccountDeactivationTest extends TestCase
         $this->assertSame([404, 'account_not_found'], [$r['status'], $r['json']['code']]);
     }
 
-    public function testDerP3BausteinSchuetztDenLetztenAktivenSchuladmin(): void
-    {
-        // Ueber HTTP ist ein Konto, das den letzten Admin deaktivieren koennte, nie zu haben (nur ein Wildcard-Konto
-        // darf Admins deaktivieren, und das ist selbst ein aktiver Admin). Der Fall tritt nur nebenlaeufig auf:
-        // siehe die Tests unten. Hier der Baustein selbst, den die Deaktivierung nutzt.
-        $this->admin(self::ADMIN);
-        $this->admin(self::ADMIN2);
-
-        $r = $this->app->cli('tests/Support/ensure-admin-remains.php', [self::ADMIN, self::ADMIN2]);
-
-        $this->assertSame([3, 'last_admin'], [$r['code'], trim($r['out'])]);
-    }
-
     // ---- Lesesicht und Liste ----------------------------------------------------------------
 
     /** Die Aktion `deactivate` aus der Kontodetail-Lesesicht von $target, gesehen von $viewer. @return array<string,mixed> */
@@ -276,7 +250,7 @@ final class AccountDeactivationTest extends TestCase
     public function testLesesichtSperrtMitCodeUndBegruendungOhneRechtBeiSichSelbstBeiNichtAktivenUndOhneAlleRechte(): void
     {
         $this->admin();
-        $this->admin(self::ADMIN2);
+        $this->admin(self::ADMIN2, 'admin');
         $this->manager();
         $this->app->grantPermission(self::MANAGER, 'roles.assign');
         $this->app->createAccount(self::TARGET, 'invited');
@@ -293,7 +267,8 @@ final class AccountDeactivationTest extends TestCase
             'sich selbst' => [$this->deactivateAction(self::MANAGER, self::MANAGER), 'self_deactivation'],
             'nicht aktiv' => [$this->deactivateAction(self::TARGET), 'account_not_active'],
             'nicht alle Rechte' => [$this->deactivateAction($rich, self::MANAGER), 'permission_not_held'],
-            'Schuladmin durch Verwalter' => [$this->deactivateAction(self::ADMIN2, self::MANAGER), 'permission_not_held'],
+            'Admin durch Verwalter' => [$this->deactivateAction(self::ADMIN2, self::MANAGER), 'schuladmin_required'],
+            'Schuladmin durch Admin' => [$this->deactivateAction(self::ADMIN, self::ADMIN2), 'schuladmin_protected'],
         ];
         foreach ($cases as $name => [$action, $code]) {
             $this->assertFalse($action['allowed'], $name);
@@ -434,15 +409,6 @@ final class AccountDeactivationTest extends TestCase
         ));
     }
 
-    /** @return list<string> */
-    private function activeAdmins(): array
-    {
-        return array_map('strval', $this->app->pdo()->query(
-            "SELECT a.`public_user_id` FROM `accounts` a JOIN `permission_user_roles` ur ON ur.`user_uuid` = a.`public_user_id`
-             JOIN `permission_roles` r ON r.`id` = ur.`role_id` WHERE r.`role_key` = 'schuladmin' AND a.`status` = 'active' ORDER BY a.`id`"
-        )->fetchAll(\PDO::FETCH_COLUMN));
-    }
-
     /** @param list<array{status:int,json:?array}> $responses @return list<string> */
     private function outcomes(array $responses): array
     {
@@ -451,23 +417,10 @@ final class AccountDeactivationTest extends TestCase
         return $outcomes;
     }
 
-    public function testZweiAdminsDieEinanderGleichzeitigDeaktivierenLassenEinenAktivenUebrig(): void
-    {
-        $this->admin(self::ADMIN);
-        $this->admin(self::ADMIN2);
-        $this->slowDownDeactivation();
-
-        $responses = $this->deactivateConcurrently([[self::ADMIN, self::ADMIN2], [self::ADMIN2, self::ADMIN]]);
-
-        $this->assertSame(['200 -', '409 last_admin'], $this->outcomes($responses));
-        $this->assertCount(1, $this->activeAdmins());
-        $this->assertSame(['account.deactivated'], array_column($this->app->auditLog(), 'action'));
-    }
-
     public function testZweiGleichzeitigeDeaktivierungenDesselbenKontosGelingenNurEinmal(): void
     {
         $this->admin(self::ADMIN);
-        $this->admin(self::ADMIN2);
+        $this->admin(self::ADMIN2, 'admin');
         $this->app->createAccount(self::TARGET, 'active');
         $this->slowDownDeactivation();
 

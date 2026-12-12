@@ -12,7 +12,7 @@ use TeacherOS\Shared\Exceptions\CodedException;
  * Begruendung). Pruefreihenfolge: Recht `accounts.reset_mfa` (403 `forbidden`), das eigene Konto (409 `self_totp_reset`), P2 (403
  * `permission_not_held`) im gemeinsamen Kern {@see AccountActionRules}, danach der Status (409 `account_not_active`: aktive und
  * deaktivierte Konten, etwa zur Bereinigung vor einer Reaktivierung; nicht das nur eingeladene). Ob TOTP eingerichtet ist,
- * spielt keine Rolle (G1 ist idempotent). P3 entfaellt: die Zuruecksetzung nimmt keinem Admin die Rolle oder den Status.
+ * spielt keine Rolle (G1 ist idempotent).
  */
 final class AccountTotpResetRules
 {

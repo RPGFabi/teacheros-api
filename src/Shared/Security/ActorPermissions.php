@@ -47,8 +47,8 @@ final class ActorPermissions
 
     /**
      * Besitzt der Akteur alle effektiven Rechte des Kontos (P2 fuer Aktionen am Konto selbst, ohne Wildcard des Akteurs)?
-     * Ein Wildcard-Konto hat den ganzen Katalog und mehr; ohne Wildcard besitzt man das nie, daher wirken nur
-     * Schuladmins auf Schuladmins.
+     * Ein Wildcard-Konto hat den ganzen Katalog und mehr; ohne Wildcard besitzt man das nie. Wer auf
+     * Schuladmin und Admins wirken darf, regelt zusaetzlich {@see AdminProtection}.
      */
     public function holdsAllRightsOf(string $accountId): bool
     {

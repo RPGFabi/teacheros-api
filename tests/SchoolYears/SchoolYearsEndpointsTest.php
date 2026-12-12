@@ -67,7 +67,7 @@ final class SchoolYearsEndpointsTest extends TestCase
         $roles = $this->app->request('GET', '/api/roles', ['HTTP_AUTHORIZATION' => 'Bearer ' . TestTokens::access(self::ADMIN)])['json']['roles'];
 
         foreach ($roles as $role) {
-            if ($role['key'] === 'schuladmin') {
+            if (in_array($role['key'], ['schuladmin', 'admin'], true)) {
                 continue;
             }
             $this->assertNotContains('school_years.view', $role['permissions'], $role['key']);

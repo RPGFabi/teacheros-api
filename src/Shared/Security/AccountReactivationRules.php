@@ -10,8 +10,7 @@ use TeacherOS\Shared\Exceptions\CodedException;
  * Die Regeln, wann ein Akteur ein Konto reaktivieren darf (ADR 0002 B2 und Nachtrag #12, Ticket #43): Schwesterregel zu
  * {@see AccountDeactivationRules}. Eine Quelle fuer die Ausfuehrung ({@see AccessAdministration::reactivateAccount()})
  * und die Lesesicht ({@see AccountAccessView}: gesperrte Aktion mit Begruendung). Pruefreihenfolge: Recht (403 `forbidden`),
- * sich selbst (409), P2 (403 `permission_not_held`) im gemeinsamen Kern {@see AccountActionRules}, Status (409 `account_not_inactive`). P3 entfaellt: Reaktivieren
- * verringert den Kreis der Schuladmins nie.
+ * sich selbst (409), P2 (403 `permission_not_held`) im gemeinsamen Kern {@see AccountActionRules}, danach der Status (409 `account_not_inactive`).
  *
  * Eine Instanz gilt fuer einen Akteur; Rechte liest sie frisch aus der Datenbank.
  */

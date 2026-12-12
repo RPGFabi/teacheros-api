@@ -9,7 +9,8 @@ use TeacherOS\Shared\Exceptions\CodedException;
 
 /**
  * Die Regeln, wann ein Akteur einem Konto eine Rolle vergeben oder entziehen darf (ADR 0002 B4 und Nachtrag #11):
- * P2 (symmetrisch, alles 403) und P6 samt "Schuladmin ohne Einzelrechte" (409). Eine Quelle fuer die Ausfuehrung
+ * die Sonderregel zu Schuladmin und Admin ({@see AdminProtection}), P2 (symmetrisch, alles 403) und P6 samt "Schuladmin und Admin
+ * ohne Einzelrechte" (409). Eine Quelle fuer die Ausfuehrung
  * ({@see AccessAdministration}) und die Lesesicht ({@see AccountAccessView}: gesperrte Aktion mit Begruendung).
  *
  * Eine Instanz gilt fuer einen Akteur und einen Stand der Rollenliste; Rechte liest sie frisch aus der Datenbank.
@@ -18,17 +19,17 @@ final class RoleAssignmentRules
 {
     private readonly ActorPermissions $actor;
     private readonly UserPermissionService $service;
+    private readonly AdminProtection $protection;
 
     /**
      * @param string|null $actorId Konto des Akteurs; null = Betreiber (CLI), von P2 ausgenommen wie ein Wildcard-Konto
      * @param array<string,Role> $rolesById {@see RoleOverview::byId()}
-     * @param bool $lockAdmins true beim Ausfuehren (in der Transaktion): P3 sperrt den Kreis der Schuladmins ({@see LastAdminGuard});
-     *                         false in der Lesesicht, die nichts sperrt
      */
-    public function __construct(?string $actorId, private readonly array $rolesById, private readonly bool $lockAdmins = false)
+    public function __construct(?string $actorId, private readonly array $rolesById)
     {
         $this->service = PermissionCatalog::service();
         $this->actor = new ActorPermissions($actorId);
+        $this->protection = new AdminProtection($this->actor);
     }
 
     /**
@@ -37,6 +38,9 @@ final class RoleAssignmentRules
      */
     public function refusal(string $targetId, Role $role, RoleAssignmentAction $action): ?CodedException
     {
+        if (($refusal = $this->protection->roleRefusal($role)) !== null) {
+            return $refusal;
+        }
         $assign = $action->grantsRole();
         if ($this->actor->isBoundByP2()) {
             if ($assign && $this->actor->isSelf($targetId)) {
@@ -46,10 +50,7 @@ final class RoleAssignmentRules
                 return new CodedException('permission_not_held', 403, 'Sie besitzen nicht alle Rechte dieser Rolle und dürfen sie deshalb weder vergeben noch entziehen.');
             }
         }
-        if (!$assign) {
-            return $role->isSchuladmin() ? (new LastAdminGuard())->refusal([$targetId], $this->lockAdmins) : null;
-        }
-        return $this->exclusivityRefusal($targetId, $role);
+        return $assign ? $this->exclusivityRefusal($targetId, $role) : null;
     }
 
     private function actorHoldsAll(Role $role): bool
@@ -77,7 +78,7 @@ final class RoleAssignmentRules
             }
         }
         if ($role->isWildcard() && $access['overrides'] !== []) {
-            return new CodedException('admin_overrides_forbidden', 409, 'Konten mit Einzelrechten können nicht Schuladmin werden. Setzen Sie die Einzelrechte zuerst zurück.');
+            return new CodedException('admin_overrides_forbidden', 409, 'Konten mit Einzelrechten können nicht Admin werden. Setzen Sie die Einzelrechte zuerst zurück.');
         }
         return null;
     }

@@ -9,7 +9,7 @@ use Hoelzle\Permissions\UserPermissionService;
 /**
  * Rechte-Katalog: alle der Anwendung bekannten Rechte mit deutschem Namen und Gruppe.
  * Jedes Modul traegt hier spaeter seine eigenen Eintraege ein; ein Recht ohne Eintrag gibt es nicht.
- * Die Wildcard `*` der System-Rolle Schuladmin wird gegen diesen Katalog aufgeloest und verlaesst
+ * Die Wildcard `*` der System-Rollen Schuladmin und Admin wird gegen diesen Katalog aufgeloest und verlaesst
  * die API nie.
  */
 final class PermissionCatalog

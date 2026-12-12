@@ -10,7 +10,7 @@ declare(strict_types=1);
  * "<timestamp>.<nonce>.<roher Body>", Header X-Internal-Timestamp, X-Internal-Nonce
  * und die Signatur im konfigurierten Header, Alter, Nonce-Replay), zeichnet jeden
  * Aufruf auf und antwortet nach Skript. Ohne Skript verhaelt er sich wie der
- * echte Dienst: neue Adresse -> created, bekannte Adresse -> erneut eingeladen.
+ * echte Dienst: neue Adresse -> created, bekannte Adresse -> erneut eingeladen, geloeschte Adresse -> neue Kennung.
  *
  * Zustand liegt in einer JSON-Datei (AUTH_STUB_STATE); php -S bearbeitet Anfragen
  * nacheinander, daher genuegt eine einfache Datei.
@@ -28,7 +28,7 @@ $maxAge = 300;
 $load = static function () use ($statePath): array {
     $raw = is_file($statePath) ? file_get_contents($statePath) : false;
     $state = $raw === false ? [] : (json_decode($raw, true) ?: []);
-    return $state + ['calls' => [], 'script' => ['invite' => [], 'delete' => [], 'disable-login' => [], 'enable-login' => [], 'mfa-requirement' => [], 'revoke-sessions' => [], 'mfa-reset' => []], 'invited' => [], 'nonces' => []];
+    return $state + ['calls' => [], 'script' => ['invite' => [], 'delete' => [], 'disable-login' => [], 'enable-login' => [], 'mfa-requirement' => [], 'revoke-sessions' => [], 'mfa-reset' => []], 'invited' => [], 'generation' => [], 'nonces' => []];
 };
 $save = static function (array $state) use ($statePath): void {
     file_put_contents($statePath, json_encode($state));
@@ -111,6 +111,12 @@ $uuid = static function (string $seed): string {
     return sprintf('%s-%s-4%s-8%s-%s', substr($h, 0, 8), substr($h, 8, 4), substr($h, 13, 3), substr($h, 17, 3), substr($h, 20, 12));
 };
 
+// Die Kennung zu einer Adresse; nach jedem Loeschen eine andere.
+$idOf = static function (string $key) use ($uuid, &$state): string {
+    $generation = $state['generation'][$key] ?? 0;
+    return $uuid($generation === 0 ? $key : "$key#$generation");
+};
+
 if ($kind === 'invite') {
     if (($payload['event'] ?? null) !== 'user.invite') {
         $save($state);
@@ -121,7 +127,7 @@ if ($kind === 'invite') {
     $state['invited'][$key] = true;
     $save($state);
     $reply(200, [
-        'ok' => true, 'public_user_id' => $uuid($key), 'created' => $created, 'already_active' => false,
+        'ok' => true, 'public_user_id' => $idOf($key), 'created' => $created, 'already_active' => false,
         'expires_at' => gmdate('Y-m-d\TH:i:s\Z', time() + 72 * 3600), // wie der echte Dienst (ISO 8601, UTC)
     ]);
 }
@@ -147,8 +153,9 @@ if ($kind === 'disable-login' || $kind === 'enable-login') { // wie der echte Di
 }
 $deleted = false;
 foreach (array_keys($state['invited']) as $key) {
-    if ($uuid((string) $key) === $publicId) {
+    if ($idOf((string) $key) === $publicId) {
         unset($state['invited'][$key]);
+        $state['generation'][$key] = ($state['generation'][$key] ?? 0) + 1;
         $deleted = true;
     }
 }

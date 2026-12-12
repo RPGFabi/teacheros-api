@@ -36,6 +36,9 @@ final class AuditLog
     /** Die Verwaltung hat das TOTP eines Kontos zurueckgesetzt (Ticket #49); ohne Kontext (ob TOTP eingerichtet war, ist bei gescheitertem Abgleich unbekannt). */
     public const ACCOUNT_TOTP_RESET = 'account.totp_reset';
 
+    /** Der Betreiber hat den Zugang des Schuladmins neu ausgestellt (Ticket #98); Objekt ist das neue Konto, Kontext: replaces (das bisherige, geloeschte Konto). */
+    public const ACCOUNT_ACCESS_RESTORED = 'account.access_restored';
+
     // --- Rollen und Rechte ---
 
     public const ROLE_CREATED = 'role.created';

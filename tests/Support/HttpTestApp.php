@@ -457,11 +457,29 @@ final class HttpTestApp
      */
     public function cli(string $script, array $args = [], array $env = []): array
     {
-        $full = array_merge(getenv(), $this->env(), $env);
-        $p = proc_open([PHP_BINARY, $this->root . '/' . $script, ...$args], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $this->root, $full);
-        $out = stream_get_contents($pipes[1]);
-        $err = stream_get_contents($pipes[2]);
-        return ['code' => proc_close($p), 'out' => $out, 'err' => $err];
+        return $this->cliConcurrently([[$script, $args, $env]])[0];
+    }
+
+    /**
+     * Startet mehrere CLI-Aufrufe gleichzeitig ({@see self::cli()}) und wartet auf alle.
+     *
+     * @param list<array{0:string, 1:list<string>, 2:array<string,string>}> $calls je [Skript, Argumente, Umgebung]
+     * @return list<array{code:int, out:string, err:string}>
+     */
+    public function cliConcurrently(array $calls): array
+    {
+        $running = array_map(function (array $call): array {
+            [$script, $args, $env] = $call;
+            $full = array_merge(getenv(), $this->env(), $env);
+            $p = proc_open([PHP_BINARY, $this->root . '/' . $script, ...$args], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $this->root, $full);
+            return [$p, $pipes];
+        }, $calls);
+        return array_map(static function (array $process): array {
+            [$p, $pipes] = $process;
+            $out = stream_get_contents($pipes[1]);
+            $err = stream_get_contents($pipes[2]);
+            return ['code' => proc_close($p), 'out' => $out, 'err' => $err];
+        }, $running);
     }
 
     /**

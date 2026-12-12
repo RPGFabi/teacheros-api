@@ -13,15 +13,15 @@ Die fachliche Identität eines Menschen an einer Schule (z. B. Lehrkraft, Schül
 _Avoid_: User, Benutzer, Profil
 
 **Konto**:
-Der Anmeldezugang einer Person an genau einer Schulinstanz. Eine Person hat an einer Schulinstanz höchstens ein Konto, auch wenn sie mehrere Rollen innehat.
+Der Anmeldezugang einer Person an genau einer Schulinstanz. Eine Person hat an einer Schulinstanz höchstens ein Konto, auch wenn sie mehrere Rollen innehat. Ausnahme ist das Schuladmin-Konto: ein technisches Konto ohne Person.
 _Avoid_: Account, User, Login, Benutzerkonto
 
 **Rolle**:
-Eine benannte Funktion, die ein Konto an der Schulinstanz innehat (z. B. Lehrkraft, Erziehungsberechtigte/r, Schuladmin). Ein Konto kann mehrere Rollen haben; jede Rolle wird einzeln vergeben und beendet, ohne das Konto oder andere Rollen zu berühren.
+Eine benannte Funktion, die ein Konto an der Schulinstanz innehat (z. B. Lehrkraft, Erziehungsberechtigte/r, Admin). Ein Konto kann mehrere Rollen haben; jede Rolle wird einzeln vergeben und beendet, ohne das Konto oder andere Rollen zu berühren.
 _Avoid_: Gruppe, Typ
 
 **Standardrolle**:
-Eine Rolle, die es an jeder Schulinstanz gibt (Schuladmin, Schüler/in, Lehrkraft, Erziehungsberechtigte/r, Sekretariat, Schulleitung) und die nicht gelöscht werden kann. Die Rechte von Schuladmin und Schüler/in liegen fest, die der übrigen Standardrollen legt die Schule fest. Daneben kann eine Schule eigene Rollen anlegen.
+Eine Rolle, die es an jeder Schulinstanz gibt (Schuladmin, Admin, Schüler/in, Lehrkraft, Erziehungsberechtigte/r, Sekretariat, Schulleitung) und die nicht gelöscht werden kann. Die Rechte von Schuladmin, Admin und Schüler/in liegen fest, die der übrigen Standardrollen legt die Schule fest. Daneben kann eine Schule eigene Rollen anlegen.
 _Avoid_: Systemrolle, Grundrolle
 
 **Recht**:
@@ -61,8 +61,12 @@ Der getrennte Dienst je Schulinstanz, der Anmeldung, Passwörter, TOTP und Einla
 _Avoid_: Auth-Server, Identity Provider
 
 **Schuladmin**:
-Eine Rolle mit allen Rechten an der Schulinstanz, außer dem Zugriff auf private ICE-Daten. Der erste Schuladmin wird von der Plattform eingeladen, weitere setzen bestehende Schuladmins ein.
-_Avoid_: Admin, Administrator, Superuser
+Das technische Erstkonto einer Schulinstanz und seine Rolle: genau eines je Schulinstanz, ohne Person, mit allen Rechten außer dem Zugriff auf private ICE-Daten. Es entsteht nur über die Plattform (CLI); dort wird auch ein verlorener Zugang neu ausgestellt. In der Verwaltung lassen sich weder die Rolle noch das Konto ändern. Nur der Schuladmin vergibt und entzieht die Rolle Admin und sperrt, reaktiviert oder setzt Admin-Konten zurück.
+_Avoid_: Administrator, Superuser, Erstadmin
+
+**Admin**:
+Eine Standardrolle mit allen Rechten an der Schulinstanz, außer dem Zugriff auf private ICE-Daten; die Rechte liegen fest, MFA ist Pflicht. Es kann mehrere Admins geben. Ein Admin darf alles, was der Schuladmin darf, außer die Rolle Admin zu vergeben oder zu entziehen und Admin-Konten zu sperren, zu reaktivieren oder zurückzusetzen.
+_Avoid_: Administrator, Superuser, Schuladmin (für Personen mit Admin-Rolle)
 
 **Audit-Eintrag**:
 Ein datensparsamer Nachweis einer administrativen oder sicherheitsrelevanten Handlung: wer, wann, welche Handlung, an welchem Objekt. Er enthält keine Kopie fachlicher Daten.

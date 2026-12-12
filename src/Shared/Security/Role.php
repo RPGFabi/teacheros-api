@@ -29,6 +29,11 @@ final class Role
         return $this->key === StandardRoles::SCHULADMIN;
     }
 
+    public function isAdmin(): bool
+    {
+        return $this->key === StandardRoles::ADMIN;
+    }
+
     /** Die Rolle Schueler/in schliesst jede weitere Rolle und jedes Einzelrecht aus (P6). */
     public function isStudent(): bool
     {

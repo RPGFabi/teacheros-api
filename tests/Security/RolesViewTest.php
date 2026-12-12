@@ -124,12 +124,13 @@ final class RolesViewTest extends TestCase
         $this->assertSame(401, $this->app->request('GET', '/api/permissions')['status']);
     }
 
-    public function testJedeSchulinstanzHatDieSechsStandardrollenMitFestemMfaMerkmalUndSchutzstufe(): void
+    public function testJedeSchulinstanzHatDieSiebenStandardrollenMitFestemMfaMerkmalUndSchutzstufe(): void
     {
         $roles = $this->rolesByKey();
 
         $expected = [
             'schuladmin' => ['Schuladmin', true, 'wildcard'],
+            'admin' => ['Admin', true, 'wildcard'],
             'schueler' => ['Schüler/in', false, 'protected'],
             'lehrkraft' => ['Lehrkraft', true, 'standard'],
             'erziehungsberechtigte' => ['Erziehungsberechtigte/r', false, 'standard'],
@@ -162,6 +163,8 @@ final class RolesViewTest extends TestCase
         $roles = $this->rolesByKey();
 
         $this->assertTrue($roles['schuladmin']['all_permissions']);
+        $this->assertTrue($roles['admin']['all_permissions']);
+        $this->assertSame($roles['schuladmin']['permissions'], $roles['admin']['permissions']);
         $this->assertEqualsCanonicalizing(
             ['accounts.view', 'accounts.invite', 'accounts.deactivate', 'accounts.revoke_sessions', 'accounts.reset_mfa', 'roles.manage', 'roles.assign', 'permissions.assign', 'school_years.view', 'school_years.manage', 'classes.view', 'classes.manage', 'subjects.view', 'subjects.manage', 'school_settings.manage', 'teaching_groups.view', 'teaching_groups.manage', 'teacher_assignments.manage', 'students.view', 'students.manage', 'teaching.view', 'inventory.view', 'inventory.manage', 'operations.view'],
             $roles['schuladmin']['permissions'],
@@ -193,11 +196,11 @@ final class RolesViewTest extends TestCase
         $roles = $this->call('/api/roles')['json']['roles'];
 
         $this->assertSame(
-            ['schuladmin', 'schueler', 'lehrkraft', 'erziehungsberechtigte', 'sekretariat', 'schulleitung', 'r_abc'],
+            ['schuladmin', 'admin', 'schueler', 'lehrkraft', 'erziehungsberechtigte', 'sekretariat', 'schulleitung', 'r_abc'],
             array_column($roles, 'key'),
         );
-        $this->assertSame('custom', $roles[6]['protection']);
-        $this->assertTrue($roles[6]['requires_mfa']);
+        $this->assertSame('custom', $roles[7]['protection']);
+        $this->assertTrue($roles[7]['requires_mfa']);
         $this->app->pdo()->exec("DELETE FROM `permission_roles` WHERE `role_key` = 'r_abc'");
     }
 }

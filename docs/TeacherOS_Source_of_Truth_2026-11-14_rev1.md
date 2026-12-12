@@ -1,6 +1,6 @@
 # TeacherOS – Produktkonzept und Implementierungsspezifikation
 
-**Stand:** 14.11.2026, **Revision 1** (Abschnitt 17.16) – konsolidierte Source of Truth nach 231 Grundsatzentscheidungen (Frage 232 bewusst vertagt); ergänzt am 11.12.2026 durch **Revision 2** (Abschnitt 17.17, Modul Inventar)  
+**Stand:** 14.11.2026, **Revision 1** (Abschnitt 17.16) – konsolidierte Source of Truth nach 231 Grundsatzentscheidungen (Frage 232 bewusst vertagt); ergänzt am 11.12.2026 durch **Revision 2** (Abschnitt 17.17, Modul Inventar) und **Revision 3** (Abschnitt 17.18, Schuladmin und Admin)  
 **Interner Projektname:** `TeacherOS` (vorerst beibehalten; kein finaler Außenauftritt)  
 **Öffentliche Marke/Domain:** **offen**; bevorzugt eigenständiger Produktname mit `.de`-Domain  
 **Status:** Verbindliche Produkt- und Architektur-Baseline für die Entwicklung; **kein** geprüftes Datenschutzkonzept, keine rechtliche Freigabe und keine Betriebsgarantie  
@@ -1769,7 +1769,7 @@ Dieser Abschnitt integriert die Antworten aus der Produktbefragung **bis einschl
 
 **MFA:** TOTP für schulische Mitarbeitende/Administration verpflichtend, für Eltern und SuS optional; Auth-Service bei Bedarf um gehashte Recovery-Codes und verwaltetes TOTP-Reset erweitern. Dauerhafter Session-Widerruf, Force-MFA und gesondertes Deaktivierungs-/Reaktivierungsverhalten sind vorzusehen. Passkeys und SSO sind mögliche spätere Erweiterungen, nicht V1-Voraussetzung.
 
-**Berechtigungen:** Vorhandenes **PHP-Permissionsmodul** wiederverwenden (mehrere Rollen, additive einzelne Permissions, rollenbasierte Verwaltung); nur bei fehlenden benötigten Kontext-/Objekt-/Zeit-Scopes gezielt erweitern. Keine zweite konkurrierende Permission-Engine. Unterscheide `roles.manage`, `roles.assign` und `permissions.assign`; nicht-administrative Berechtigungsverwalter dürfen eigene Rechte nicht direkt erweitern. Ein Admin darf nach Beschluss administrativ Rollen verwalten und sich über diese Rechte zuweisen, **aber auch Admin bleibt von privaten ICE-Daten ausgeschlossen**. Letztes aktives Schuladmin-Konto darf nicht versehentlich entfernt werden. Initialer Admin durch Einladung an definierte E-Mail; weitere Admins können von bestehenden Admins eingesetzt werden. Zentraler dokumentierter Notfall-Recovery-Zugang nur bei fehlenden/unerreichbaren aktiven Admins; begründete und personenbezogen nachvollziehbare Wiederherstellung, keine pauschale Dauertür.
+**Berechtigungen:** Vorhandenes **PHP-Permissionsmodul** wiederverwenden (mehrere Rollen, additive einzelne Permissions, rollenbasierte Verwaltung); nur bei fehlenden benötigten Kontext-/Objekt-/Zeit-Scopes gezielt erweitern. Keine zweite konkurrierende Permission-Engine. Unterscheide `roles.manage`, `roles.assign` und `permissions.assign`; nicht-administrative Berechtigungsverwalter dürfen eigene Rechte nicht direkt erweitern. Ein Admin darf nach Beschluss administrativ Rollen verwalten und sich über diese Rechte zuweisen, **aber auch Admin bleibt von privaten ICE-Daten ausgeschlossen**. ~~Letztes aktives Schuladmin-Konto darf nicht versehentlich entfernt werden. Initialer Admin durch Einladung an definierte E-Mail; weitere Admins können von bestehenden Admins eingesetzt werden.~~ **[Überholt durch 17.18 / Rev. 3: genau ein Schuladmin-Konto per CLI; weitere Admins setzt nur der Schuladmin ein.]** Zentraler dokumentierter Notfall-Recovery-Zugang nur bei fehlenden/unerreichbaren aktiven Admins; begründete und personenbezogen nachvollziehbare Wiederherstellung, keine pauschale Dauertür.
 
 **Eltern/SuS:** Elternkonten mit schulisch konfigurierbaren Aktivierungs-/Prüfverfahren (verifizierte E-Mail, Schulcode, manuelle oder geeignete Identifikation). Elternrechte sind pro Kind und Erziehungsberechtigtem festgelegt, grundsätzlich gleich, aber mit gezielten Ausnahmen. Schulleitung/ermächtigtes Sekretariat verwaltet diese Rechte. Rechteänderungen wirken **sofort bei neuen API-Anfragen** auch in laufenden Sitzungen; betroffene Eltern erhalten eine geeignete Benachrichtigung, vertrauliche interne Begründungen verbleiben intern. Befristete Rechte enden automatisch; zuständiges Personal wird informiert.
 
@@ -1887,6 +1887,17 @@ Diese Revision ergänzt ein neues Modul. Sie ändert den V1-Kern (17.2) nicht. B
 10. **VERBINDLICH – SuS und Eltern:** Sie sehen die Nummern der eigenen Bücher bzw. der Bücher ihres Kindes und können innerhalb einer Frist ab der Ausgabe Mängel melden. Die Schule stellt ein: ob Mängelmeldungen möglich sind, die Dauer der Frist (Vorgabe 14 Tage), ob Fotos erlaubt sind und ob eine Bestätigung nötig ist (Vorgabe: gilt sofort). Über eine Ausgabe informiert eine gebündelte Push-Benachrichtigung, sofern verfügbar; andernfalls informiert die Schule selbst.
 11. **OFFEN – Datenschutzprüfung:** Wer ein Exemplar hatte, bleibt so lange nachvollziehbar, wie es das Exemplar gibt, entsprechend dem Namenseintrag im Buch. Zulässigkeit und Dauer sind vor dem Echtbetrieb mit dem Datenschutzbeauftragten zu klären (17.13).
 12. **SPÄTER – Einkauf:** Beschaffung, Bestellungen und Kostentöpfe werden ein eigenes Modul mit eigener Klärung. Es darf auf das Inventar zugreifen; das Inventar kennt den Einkauf nicht.
+
+### 17.18 Revision 3 – Schuladmin und Admin (11.12.2026)
+
+Diese Revision ersetzt in 17.9 die Sätze zum letzten Schuladmin und zu weiteren Admins. Begriffe: `GLOSSARY.md` (Schuladmin, Admin, Standardrolle, Konto). Umsetzung: Ticket #98, ADR 0002 Nachtrag #98.
+
+1. **VERBINDLICH – Schuladmin:** Jede Schulinstanz hat genau ein Schuladmin-Konto: das technische Erstkonto, ohne Person. Es entsteht nur über die Plattform (CLI). Die Rolle Schuladmin lässt sich in Web und API weder vergeben noch entziehen, und das Konto lässt sich dort nicht deaktivieren, auch nicht von sich selbst.
+2. **VERBINDLICH – Admin:** Neue, nicht löschbare Standardrolle mit allen Rechten außer dem Zugriff auf private ICE-Daten. Ihre Rechte liegen fest, MFA ist Pflicht. Es kann mehrere Admins geben.
+3. **VERBINDLICH – Sonderregel:** Nur der Schuladmin vergibt und entzieht die Rolle Admin und deaktiviert, reaktiviert oder setzt Admin-Konten zurück (Sitzungen, TOTP, später Passwort). Alles andere darf ein Admin. Die Regel „vergeben darf, wer alle Rechte der Rolle selbst besitzt“ genügt dafür nicht; sie wird ausdrücklich geprüft, auch gegen Umwege über eigene Rollen und Einzelrechte.
+4. **VERBINDLICH – Zugang verloren:** Nur per CLI. Sie stellt den Zugang neu aus (neues Passwort, TOTP wird neu eingerichtet), beendet alle alten Sitzungen und schreibt einen Audit-Eintrag; danach gibt es weiterhin genau einen Schuladmin.
+5. **VERBINDLICH – ICE:** Weder Schuladmin noch Admin erhalten Zugriff auf private ICE-Daten (17.14 Nr. 2).
+6. **SPÄTER:** Die Verknüpfung von Konto und Person ist Ticket #99, die zentrale Notfall-Recovery der Plattform Ticket #102.
 
 ---
 

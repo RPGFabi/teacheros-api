@@ -243,21 +243,6 @@ final class AccountReactivationTest extends TestCase
         $this->assertSame(200, $this->reactivate(self::TARGET, self::MANAGER)['status']);
     }
 
-    public function testNurSchuladminsReaktivierenSchuladmins(): void
-    {
-        $this->manager();
-        $other = '22222222-2222-4222-8222-222222222222';
-        $this->app->createAccount($other, 'active');
-        $this->app->assignRole($other, 'schuladmin');
-        $this->deactivate($other);
-
-        $byManager = $this->reactivate($other, self::MANAGER);
-        $byAdmin = $this->reactivate($other, self::ADMIN);
-
-        $this->assertSame([403, 'permission_not_held'], [$byManager['status'], $byManager['json']['code']]);
-        $this->assertSame(200, $byAdmin['status']);
-    }
-
     public function testNichtDeaktivierteKontenIst409AccountNotInactive(): void
     {
         $this->app->createAccount(self::MANAGER, 'invited');

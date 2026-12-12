@@ -14,8 +14,11 @@ use TeacherOS\Shared\Security\AccessAdministration;
 use TeacherOS\Shared\Security\Account;
 use TeacherOS\Shared\Security\AccountRepository;
 use TeacherOS\Shared\Security\AccountStatus;
+use TeacherOS\Shared\Security\ActorPermissions;
+use TeacherOS\Shared\Security\AdminProtection;
 use TeacherOS\Shared\Security\MfaRequirementSync;
-use TeacherOS\Shared\Security\StandardRoles;
+use TeacherOS\Shared\Security\PermissionCatalog;
+use TeacherOS\Shared\Security\SchuladminAccount;
 
 /**
  * Einladung (GLOSSARY.md): der einzige Weg, auf dem ein Konto entsteht (ADR 0002 G5).
@@ -31,36 +34,43 @@ final class AccountInvitations
         private readonly AccountRepository $accounts = new AccountRepository(),
         private readonly AccessAdministration $access = new AccessAdministration(),
         private readonly AuditLog $audit = new AuditLog(),
+        private readonly SchuladminAccount $schuladmin = new SchuladminAccount(),
     ) {
     }
 
     /**
-     * Laedt den ersten Schuladmin ein (CLI, Akteur `cli`). Ohne $allowAdditionalAdmin lehnt der Aufruf
-     * ab (`admin_exists`), sobald es ein aktives Konto mit der Rolle Schuladmin gibt. Eine noch nicht
-     * angenommene Einladung eines Schuladmins darf ohne Option erneut ergehen, auch an eine andere
-     * Adresse: die frueheren Einladungen werden dann ersetzt (beim Anmeldedienst geloescht, lokal entfernt,
-     * je mit eigenem Audit-Eintrag `account.invitation_withdrawn`).
+     * Laedt den Schuladmin ein (CLI, Akteur `cli`): das eine technische Erstkonto der Schulinstanz (ADR 0002, Nachtrag #98).
+     * Ist das Schuladmin-Konto schon angenommen worden (aktiv oder deaktiviert), lehnt der Aufruf ab (`admin_exists`); ein verlorener
+     * Zugang wird mit {@see self::restoreSchuladmin()} wiederhergestellt. Eine noch nicht angenommene Einladung darf erneut ergehen,
+     * auch an eine andere Adresse: die fruehere wird dann ersetzt (beim Anmeldedienst geloescht, lokal entfernt, mit eigenem
+     * Audit-Eintrag `account.invitation_withdrawn`).
      *
      * E-Mail und Anmeldename sind schon normalisiert ({@see InvitationIdentifiers}).
      *
-     * @throws CodedException `already_active`, `account_inactive`, `username_taken`, `email_taken`, `admin_exists`
+     * @throws CodedException `already_active`, `account_inactive`, `account_in_use`, `username_taken`, `email_taken`, `admin_exists`,
+     *                        `operation_in_progress`
      * @throws \TeacherOS\Shared\AuthService\AuthServiceUnavailableException
      */
-    public function inviteFirstSchuladmin(?string $email, ?string $loginName, bool $allowAdditionalAdmin = false): InvitationResult
+    public function inviteFirstSchuladmin(?string $email, ?string $loginName): InvitationResult
+    {
+        return $this->schuladmin->exclusively(fn () => $this->inviteSchuladminExclusively($email, $loginName));
+    }
+
+    private function inviteSchuladminExclusively(?string $email, ?string $loginName): InvitationResult
     {
         $actor = Actor::cli();
         $target = $this->findTarget($email, $loginName);
 
-        $replaced = [];
-        if (!$allowAdditionalAdmin) {
-            if ($this->accounts->existsActiveWithRole(StandardRoles::SCHULADMIN)) {
-                throw new CodedException('admin_exists', 409, 'Es gibt schon einen aktiven Schuladmin (Option --allow-additional-admin, um einen weiteren einzuladen).');
+        $holders = $this->schuladmin->ids();
+        foreach ($holders as $id) {
+            if ($this->accounts->findByPublicUserId($id)?->status !== AccountStatus::Invited) {
+                throw new CodedException('admin_exists', 409, 'Es gibt schon ein Schuladmin-Konto. Einen verlorenen Zugang stellt bin/restore-schuladmin.php wieder her.');
             }
-            $replaced = array_values(array_filter(
-                $this->accounts->invitedWithRole(StandardRoles::SCHULADMIN),
-                static fn (string $id) => $id !== $target?->publicUserId,
-            ));
         }
+        if ($target !== null && !in_array($target->publicUserId, $holders, true) && $this->hasAccess($target->publicUserId)) {
+            throw new CodedException('account_in_use', 409, 'Dieses Konto hat schon Rollen oder Rechte und kann nicht Schuladmin werden.');
+        }
+        $replaced = array_values(array_filter($holders, static fn (string $id) => $id !== $target?->publicUserId));
 
         $answer = $this->authService->invite($email, $loginName);
         foreach ($replaced as $oldId) {
@@ -71,6 +81,7 @@ final class AccountInvitations
 
         $invitedAt = null;
         $this->transaction(function () use ($target, $answer, $email, $name, $actor, $replaced, $reinvited, &$invitedAt): void {
+            SchuladminAccount::lockMutex();
             foreach ($replaced as $oldId) {
                 $this->access->revokeAllRoles($oldId, $actor);
                 $this->audit->record($actor, AuditLog::ACCOUNT_INVITATION_WITHDRAWN, 'account', $oldId);
@@ -84,10 +95,87 @@ final class AccountInvitations
                 $answer->publicUserId,
                 $replaced === [] ? null : ['replaces_invitations' => count($replaced)],
             );
-            $this->access->grantInitialAdmin($answer->publicUserId, $actor);
+            $this->access->grantSchuladmin($answer->publicUserId, $actor);
         });
 
         return new InvitationResult($answer->publicUserId, $email, $name, $reinvited, $invitedAt, $answer->inviteCode, $answer->expiresAt);
+    }
+
+    /**
+     * Stellt den Zugang des Schuladmins neu aus (CLI, Akteur `cli`; ADR 0002, Nachtrag #98): Das bisherige Konto wird beim
+     * Anmeldedienst geloescht (Passwort, TOTP und Sitzungen fallen weg) und durch eine neue Einladung mit eigener Kontokennung ersetzt.
+     * Passwort und TOTP richtet die Person bei der Annahme neu ein. Ohne Angabe bleiben E-Mail und Anmeldename; weitere Rollen des alten
+     * Kontos werden nicht uebernommen.
+     *
+     * Reihenfolge: erst der alte Zugang (Anmeldedienst, dann die lokale Sitzungsgrenze), dann die neue Einladung, zuletzt der Tausch in
+     * einer Transaktion. Bricht es dazwischen ab, ist der alte Zugang beendet und die Wiederholung fuehrt zu Ende.
+     *
+     * @throws CodedException `admin_not_found`, `username_taken`, `email_taken`, `already_active`, `operation_in_progress` (alle 409)
+     * @throws \TeacherOS\Shared\AuthService\AuthServiceUnavailableException
+     */
+    public function restoreSchuladmin(?string $email = null, ?string $loginName = null): InvitationResult
+    {
+        return $this->schuladmin->exclusively(fn () => $this->restoreSchuladminExclusively($email, $loginName));
+    }
+
+    private function restoreSchuladminExclusively(?string $email, ?string $loginName): InvitationResult
+    {
+        $actor = Actor::cli();
+        $id = $this->schuladmin->ids()[0] ?? null;
+        $old = $id === null ? null : $this->accounts->findByPublicUserId($id);
+        if ($old === null) {
+            throw new CodedException('admin_not_found', 409, 'Es gibt noch kein Schuladmin-Konto. Das erste richtet bin/invite-first-admin.php ein.');
+        }
+        $loginName ??= $this->ownLoginName($old);
+        $email ??= $old->email;
+        $this->assertFreeFor($old, $email, $loginName);
+
+        $this->authService->deleteUser($old->publicUserId);
+        $this->access->endLocalSessions($old->publicUserId);
+
+        $answer = $this->authService->invite($email, $loginName);
+        if ($answer->alreadyActive) {
+            throw new CodedException('already_active', 409, 'Beim Anmeldedienst gibt es unter dieser E-Mail-Adresse oder diesem Anmeldenamen schon ein anderes aktives Konto.');
+        }
+        $name = $this->loginNameFor($answer, null, $email, $loginName);
+
+        $invitedAt = null;
+        $this->transaction(function () use ($old, $answer, $email, $name, $actor, &$invitedAt): void {
+            SchuladminAccount::lockMutex();
+            $this->access->revokeAllRoles($old->publicUserId, $actor);
+            $this->accounts->delete($old->publicUserId);
+            $invitedAt = $this->storeInvitation(null, $answer, $email, $name);
+            $this->audit->record($actor, AuditLog::ACCOUNT_ACCESS_RESTORED, 'account', $answer->publicUserId, ['replaces' => $old->publicUserId]);
+            $this->access->grantSchuladmin($answer->publicUserId, $actor);
+        });
+
+        return new InvitationResult($answer->publicUserId, $email, $name, true, $invitedAt, $answer->inviteCode, $answer->expiresAt);
+    }
+
+    /** Hat das Konto Rollen oder Einzelrechte? */
+    private function hasAccess(string $publicUserId): bool
+    {
+        $access = PermissionCatalog::service()->getUserAccess($publicUserId);
+        return $access['role_ids'] !== [] || $access['overrides'] !== [];
+    }
+
+    /** Der eigene Anmeldename des Kontos oder null, wenn es sich mit der E-Mail-Adresse anmeldet. */
+    private function ownLoginName(Account $account): ?string
+    {
+        return strcasecmp($account->loginName, (string) $account->email) === 0 ? null : $account->loginName;
+    }
+
+    /** @throws CodedException `email_taken`, `username_taken`, wenn ein anderes Konto als $account sie hat */
+    private function assertFreeFor(Account $account, ?string $email, ?string $loginName): void
+    {
+        $byEmail = $email !== null ? $this->accounts->findByEmail($email) : null;
+        if ($byEmail !== null && $byEmail->publicUserId !== $account->publicUserId) {
+            throw new CodedException('email_taken', 409, 'Die E-Mail-Adresse gehoert schon zu einem anderen Konto.');
+        }
+        $byName = $this->accounts->findByLoginName($loginName ?? (string) $email);
+        if ($byName !== null && $byName->publicUserId !== $account->publicUserId) {
+            throw new CodedException('username_taken', 409, 'Der Anmeldename ist schon vergeben.');
+        }
     }
 
     /**
@@ -96,18 +184,21 @@ final class AccountInvitations
      * Kontos (Wiederholung gefahrlos). Ohne E-Mail liefert das Ergebnis einmalig den Einladungscode.
      * Rollen werden hier nicht vergeben. E-Mail und Anmeldename sind schon normalisiert ({@see InvitationIdentifiers}).
      *
-     * @throws CodedException `already_active`, `account_inactive`, `username_taken`, `email_taken`
+     * @throws CodedException `already_active`, `account_inactive`, `username_taken`, `email_taken`, `schuladmin_protected`,
+     *                        `schuladmin_required`
      * @throws \TeacherOS\Shared\AuthService\AuthServiceUnavailableException
      */
     public function invite(?string $email, ?string $loginName, Actor $actor): InvitationResult
     {
-        return $this->send($this->findTarget($email, $loginName), $email, $loginName, $actor);
+        $target = $this->findTarget($email, $loginName);
+        $this->assertNotProtected($target, $actor);
+        return $this->send($target, $email, $loginName, $actor);
     }
 
     /**
      * Laedt ein noch nicht angenommenes Konto erneut ein; die vorige Einladung wird dadurch ungueltig.
      *
-     * @throws CodedException `account_not_found` (404), `already_active`, `account_inactive`
+     * @throws CodedException `account_not_found` (404), `already_active`, `account_inactive`, `schuladmin_protected`, `schuladmin_required`
      * @throws \TeacherOS\Shared\AuthService\AuthServiceUnavailableException
      */
     public function reinvite(string $publicUserId, Actor $actor): InvitationResult
@@ -115,9 +206,21 @@ final class AccountInvitations
         $target = $this->accounts->findByPublicUserId($publicUserId)
             ?? throw new CodedException('account_not_found', 404, 'Das Konto gibt es nicht.');
         $this->assertInvitable($target);
-        $ownName = strcasecmp($target->loginName, (string) $target->email) === 0 ? null : $target->loginName;
+        $this->assertNotProtected($target, $actor);
 
-        return $this->send($target, $target->email, $ownName, $actor);
+        return $this->send($target, $target->email, $this->ownLoginName($target), $actor);
+    }
+
+    /**
+     * Wer ein Konto erneut einlaedt, bekommt den Einladungscode und koennte es selbst annehmen. Darum gilt fuer Schuladmin und Admins
+     * dieselbe Sonderregel wie beim Zuruecksetzen ({@see AdminProtection}).
+     */
+    private function assertNotProtected(?Account $target, Actor $actor): void
+    {
+        $refusal = $target === null ? null : (new AdminProtection(new ActorPermissions($actor->accountId)))->accountRefusal($target->publicUserId);
+        if ($refusal !== null) {
+            throw $refusal;
+        }
     }
 
     /** Anmeldedienst, dann Konto und Audit-Eintrag in einer Transaktion (ohne Rolle). */
@@ -172,7 +275,7 @@ final class AccountInvitations
             $pdo->rollBack();
             throw $e;
         }
-        // Rollen des ersten Schuladmins oder ersetzter Einladungen aendern die MFA-Pflicht (G2, Ticket #15).
+        // Rollen des Schuladmins oder ersetzter Einladungen aendern die MFA-Pflicht (G2, Ticket #15).
         (new MfaRequirementSync($this->authService))->pushPending();
     }
 
