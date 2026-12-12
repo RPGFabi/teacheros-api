@@ -17,6 +17,8 @@ use TeacherOS\Shared\Modules\ModuleCatalog;
  * Anmeldung des Moduls `inventory` (Ticket #86, Source of Truth 17.17): Bereiche, Lagerorte, Einzelstuecke, Bestaende und die
  * Nummernreihe. Das Modul haengt nur von `core` ab und ist ohne Modulfreigabe nicht erreichbar ({@see ModuleCatalog::INVENTORY}).
  * Die eigenen Erweiterungspunkte ({@see ItemLinkGuards}, {@see NumberResolvers}) gehoeren diesem Modul; spaetere Stufen melden sich dort an.
+ * Seit Source of Truth 17.19 (Ticket #121) ist es das gemeinsame Modul Inventar und Einkauf: Der Einkauf (#125 bis #134) meldet
+ * seine Routen hier unter derselben Kennung an, ohne eigene Modulfreigabe; Rechte und Objektpruefung bleiben je Route bestehen.
  */
 final class InventoryModule implements ModuleRegistration
 {

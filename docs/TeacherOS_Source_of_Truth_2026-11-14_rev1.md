@@ -1,6 +1,6 @@
 # TeacherOS – Produktkonzept und Implementierungsspezifikation
 
-**Stand:** 14.11.2026, **Revision 1** (Abschnitt 17.16) – konsolidierte Source of Truth nach 231 Grundsatzentscheidungen (Frage 232 bewusst vertagt); ergänzt am 11.12.2026 durch **Revision 2** (Abschnitt 17.17, Modul Inventar) und **Revision 3** (Abschnitt 17.18, Schuladmin und Admin)  
+**Stand:** 14.11.2026, **Revision 1** (Abschnitt 17.16) – konsolidierte Source of Truth nach 231 Grundsatzentscheidungen (Frage 232 bewusst vertagt); ergänzt am 11.12.2026 durch **Revision 2** (Abschnitt 17.17, Modul Inventar) und **Revision 3** (Abschnitt 17.18, Schuladmin und Admin); ergänzt am 12.12.2026 durch **Revision 4** (Abschnitt 17.19, gemeinsames Modul Inventar und Einkauf, Fachschaften, Schulkalender und Schuljahresstart)  
 **Interner Projektname:** `TeacherOS` (vorerst beibehalten; kein finaler Außenauftritt)  
 **Öffentliche Marke/Domain:** **offen**; bevorzugt eigenständiger Produktname mit `.de`-Domain  
 **Status:** Verbindliche Produkt- und Architektur-Baseline für die Entwicklung; **kein** geprüftes Datenschutzkonzept, keine rechtliche Freigabe und keine Betriebsgarantie  
@@ -392,7 +392,7 @@ Die App bleibt **eine Codebasis** mit fachlich gekapselten Modulen. **Kein** `te
 
 | Interne Modul-ID | Produktbereich | Abhängigkeiten | Geplante Phase |
 |---|---|---|---|
-| `core` | Stammdaten, Auth, Rollen-Grundlagen, Schuljahre, Fachgruppen | keine; immer aktiv | P0 |
+| `core` | Stammdaten, Auth, Rollen-Grundlagen, Schuljahre, Fachgruppen; Fachschaften, Schulkalender und Schuljahresstart (17.19) | keine; immer aktiv | P0 (Fachschaften, Kalender, Jahresstart vorgezogen aus P2/P3) |
 | `observe` | ICE, Beobachtungen, Sitzplan, Auswertung | `core` | P1 |
 | `grade` | Leistungen, Noten, Maßnahmen, Textbausteine und Feedback | `core` (optionale Integrationen zu `observe`) | P1/P2 |
 | `class` | Persönlicher Stundenplan, Stoffverteilung, Klassenbuch | `core` | P2 |
@@ -402,7 +402,7 @@ Die App bleibt **eine Codebasis** mit fachlich gekapselten Modulen. **Kein** `te
 | `finance` | Zahlungslisten, SEPA-QR, manueller Status | `core`; optionale Verbindung zu `forms` | P3 |
 | `planner` | Kontingent, Deputate, Jahresstundenplan | `core`, Planungsstammdaten, Solver | P4 |
 | `substitute` | Ausplanungen, faire Vertretung, Prioritäts- und Freigaberegeln | `core`, gültiger Stundenplan aus `planner` **oder** freigegebenem Import | P4 |
-| `inventory` | Inventar, Bücherverwaltung (17.17) | `core`; `connect` nur für Push-Benachrichtigungen | P5 |
+| `inventory` | Inventar und Einkauf: Inventar, Bücherverwaltung, Beschaffung, Fachbudgets, Bestelldokumentation (17.17, 17.19) | `core` (Fächer, Fachschaften, Schulkalender); `connect` nur für Push-Benachrichtigungen | P5 |
 
 **Fachliche Modulabhängigkeiten sind keine starren Paketbündel:** Wo sinnvoll, akzeptieren Module minimale Datenverträge statt fremde Vollmodule (z. B. `substitute` mit extern importiertem Stundenplan). Abhängigkeiten deklarieren, vor Aktivierung prüfen und bei Deaktivierung Warnungen/Blocker ausgeben.
 
@@ -1876,7 +1876,7 @@ Diese Revision hat Vorrang vor 17.1–17.15, soweit sie diese konkretisiert, und
 Diese Revision ergänzt ein neues Modul. Sie ändert den V1-Kern (17.2) nicht. Begriffe: `GLOSSARY.md`, Abschnitt „Inventar“. Klärung: Ticket #52.
 
 1. **VERBINDLICH – Einordnung:** Das Inventar ist ein **optionales Modul** mit der Kennung `inventory` und eigener Modulfreigabe. Es hängt nur von `core` ab und gehört **nicht** zum V1-Kern. Geplant ist es als Phase **P5**, direkt nach P4; es darf vorgezogen werden.
-2. **VERBINDLICH – Zweck und Grenzen:** Arbeitswerkzeug der Schule: was ist da, wo, wie viel, was geht zur Neige. **Nicht** enthalten sind Vermögensnachweis und Abschreibung, Bestellungen und Kosten, Ausleihe oder Reservierung von Geräten sowie das Gefahrstoffverzeichnis nach § 6 Abs. 12 GefStoffV. Chemikalien sind gewöhnliche Bestände mit Name, Menge und Einheit; das gesetzliche Verzeichnis führt die Schule weiterhin an anderer Stelle.
+2. **VERBINDLICH – Zweck und Grenzen:** Arbeitswerkzeug der Schule: was ist da, wo, wie viel, was geht zur Neige. **Nicht** enthalten sind Vermögensnachweis und Abschreibung, ~~Bestellungen und Kosten~~ **[Ersetzt durch 17.19 / Rev. 4: Beschaffung, Bestelldokumentation und Fachbudgets gehören zum gemeinsamen Modul Inventar/Einkauf]**, Ausleihe oder Reservierung von Geräten sowie das Gefahrstoffverzeichnis nach § 6 Abs. 12 GefStoffV. Chemikalien sind gewöhnliche Bestände mit Name, Menge und Einheit; das gesetzliche Verzeichnis führt die Schule weiterhin an anderer Stelle.
 3. **VERBINDLICH – Inventarbereiche:** Alles im Inventar gehört zu genau einem Inventarbereich. Der Admin legt Inventarbereiche an und stellt je Bereich ein: die Bereichsverantwortlichen, wer den Bereich sieht und wer entnehmen darf, jeweils „alle Lehrkräfte“ (Vorgabe), „ausgewählte Konten“ oder „nur Verantwortliche“. Bereichsverantwortliche pflegen nur ihre eigenen Bereiche.
 4. **VERBINDLICH – Einzelstück und Bestand:** Dinge werden als Einzelstück (eigene Nummer, eigene Schäden) oder als Bestand (Menge, frei gewählte Einheit, optionaler Mindestbestand) geführt. Lagerorte sind eine eigene Liste des Moduls; eine spätere Verknüpfung mit Räumen bleibt möglich.
 5. **VERBINDLICH – Entnahme:** Berechtigte Lehrkräfte buchen Entnahmen selbst; festgehalten werden Menge, Datum und Konto. Verantwortliche buchen Zugänge und korrigieren nach dem Zählen. Bestände unter ihrem Mindestbestand erscheinen in einer Liste. Ein QR-Code am Fach oder Behälter ist nur eine Abkürzung: Er enthält eine Kennung und gewährt kein Recht; die Entnahme geht auch über die Suche.
@@ -1886,7 +1886,7 @@ Diese Revision ergänzt ein neues Modul. Sie ändert den V1-Kern (17.2) nicht. B
 9. **VERBINDLICH – Buchausleihe:** Sie endet nur durch Rückgabe oder Verlust. Ein Austritt mit offenen Büchern warnt, blockiert aber nicht. Schäden hängen an Exemplar und Schüler/in. Wer welches Buch hat, sehen die Verantwortlichen der Bücherverwaltung und die Klassenleitung für ihre Klasse.
 10. **VERBINDLICH – SuS und Eltern:** Sie sehen die Nummern der eigenen Bücher bzw. der Bücher ihres Kindes und können innerhalb einer Frist ab der Ausgabe Mängel melden. Die Schule stellt ein: ob Mängelmeldungen möglich sind, die Dauer der Frist (Vorgabe 14 Tage), ob Fotos erlaubt sind und ob eine Bestätigung nötig ist (Vorgabe: gilt sofort). Über eine Ausgabe informiert eine gebündelte Push-Benachrichtigung, sofern verfügbar; andernfalls informiert die Schule selbst.
 11. **OFFEN – Datenschutzprüfung:** Wer ein Exemplar hatte, bleibt so lange nachvollziehbar, wie es das Exemplar gibt, entsprechend dem Namenseintrag im Buch. Zulässigkeit und Dauer sind vor dem Echtbetrieb mit dem Datenschutzbeauftragten zu klären (17.13).
-12. **SPÄTER – Einkauf:** Beschaffung, Bestellungen und Kostentöpfe werden ein eigenes Modul mit eigener Klärung. Es darf auf das Inventar zugreifen; das Inventar kennt den Einkauf nicht.
+12. ~~**SPÄTER – Einkauf:** Beschaffung, Bestellungen und Kostentöpfe werden ein eigenes Modul mit eigener Klärung. Es darf auf das Inventar zugreifen; das Inventar kennt den Einkauf nicht.~~ **[Ersetzt durch 17.19 / Rev. 4]:** Inventar und Einkauf bilden **ein** gemeinsames optionales Modul mit der Kennung und Freigabe `inventory`; es gibt kein zweites, separat freizugebendes Einkaufsmodul.
 
 ### 17.18 Revision 3 – Schuladmin und Admin (11.12.2026)
 
@@ -1898,6 +1898,43 @@ Diese Revision ersetzt in 17.9 die Sätze zum letzten Schuladmin und zu weiteren
 4. **VERBINDLICH – Zugang verloren:** Nur per CLI. Sie stellt den Zugang neu aus (neues Passwort, TOTP wird neu eingerichtet), beendet alle alten Sitzungen und schreibt einen Audit-Eintrag; danach gibt es weiterhin genau einen Schuladmin.
 5. **VERBINDLICH – ICE:** Weder Schuladmin noch Admin erhalten Zugriff auf private ICE-Daten (17.14 Nr. 2).
 6. **SPÄTER:** Die Verknüpfung von Konto und Person ist Ticket #99, die zentrale Notfall-Recovery der Plattform Ticket #102.
+
+### 17.19 Revision 4 – Gemeinsames Modul Inventar und Einkauf (12.12.2026)
+
+Diese Revision erweitert das Modul aus 17.17 und **ersetzt 17.17 Nr. 12** sowie in 17.17 Nr. 2 den Ausschluss von „Bestellungen und Kosten“; die betroffenen Stellen (17.17 Nr. 2 und 12, 18.3, Tabelle in 4.5) sind mit **[Ersetzt durch 17.19 / Rev. 4]** markiert. Sie ändert den V1-Kern (17.2) nicht. Begriffe: `GLOSSARY.md`, Abschnitte „Fachschaften und Schulkalender“ und „Einkauf“. Freigabe: 12.12.2026, Planung Ticket #91, Dach-Spezifikation #120, Umsetzung #121 bis #134.
+
+**Einordnung und Abgrenzung**
+
+1. **VERBINDLICH – Ein Modul:** Inventar und Einkauf bilden **ein gemeinsames optionales Modul** mit der vorhandenen Kennung und Modulfreigabe `inventory`. Es gibt kein zweites, separat freizugebendes Einkaufsmodul. Bestehende Freigaben, API-Verträge (`/api/inventory/…`), Rechte (`inventory.view`, `inventory.manage`) und Daten bleiben unverändert erhalten. Die Modulfreigabe ersetzt keine Rechte- und Objektprüfung (4.5); Einkaufsrechte kommen als eigene Rechte hinzu.
+2. **VERBINDLICH – Umfang:** Materialverwaltung, Beschaffungswünsche, Materialpakete, Budgetvorschläge, Budgetanträge, Genehmigung, Bestelldokumentation, Wareneingang, Rechnungen, Storno, Rückgabe und Rückbuchungen.
+3. **VERBINDLICH – Zweckgrenzen:** Ausflüge und Dienstleistungen werden als Kostenpositionen geplant und abgerechnet, erzeugen aber keinen Inventarzugang. Bestellungen beim Lieferanten erfolgen **außerhalb** von TeacherOS; TeacherOS erstellt Bestelllisten bzw. druckbare Dokumente und dokumentiert den Vorgang. Zunächst **keine** Zahlungsabwicklung oder Bankanbindung, **keine** Unterrichtseinsatz-, Versuchs- oder Jahrgangsplanung und **kein** beauftragter Excel-Import oder -Export; die Excel-Vorlage der Schule ist nur fachliche Vorlage für Inhalte und Berechnungen.
+4. **VERBINDLICH – Grundlagen im Core:** Fächer, **Fachschaften** und der minimale **Schulkalender** mit geführtem **Schuljahresstart** gehören zum Modul `core` und werden dafür vorgezogen. Sie hängen nicht von vollständigem P2/P3 (#112) oder P4 (#113), einem fertigen Stundenplanmodul oder einer ASV-Schnittstelle ab.
+5. **VERBINDLICH – Anschluss an das Inventar:** Die abgeschlossenen Inventarstufen #86 bis #89 sind Grundlage. Inventar Stufe 5 (#90) bleibt ein unabhängiger späterer Teil; weder Spec #85 insgesamt noch #90 blockieren diese Erweiterung. Bestehende Inventardaten, Nummern, Schadens- und Bestandsjournale sowie Buchausleihen bleiben erhalten.
+
+**Fachschaften (Ticket #122)**
+
+6. **VERBINDLICH – Fachschaft:** Schuljahresübergreifende Organisation aus einem oder mehreren Fächern (z. B. Physik allein, Physik/Chemie). Ein Fach gehört höchstens einer Fachschaft an. Fachgruppen sind Unterrichtsgruppen von Schüler/innen und werden **nicht** als Fachschaften verwendet.
+7. **VERBINDLICH – Leitung und Mitglieder:** Leitungen werden ausdrücklich eingesetzt, mehrere gleichberechtigt möglich, auch ohne eigenen Unterricht im Fach. Mitglieder werden aus den Lehrkraft-Zuordnungen abgeleitet (**Jahresmitgliedschaft**): Wer in einem Schuljahr ein Fach der Fachschaft unterrichtet, gehört ihr das ganze Schuljahr an, auch in den Ferien und nach dem Ende eines einzelnen Unterrichtsauftrags. Mit dem freigegebenen Schuljahreswechsel gelten die Zuordnungen des neuen Schuljahres. Fachschaften, Leitungen, Inventar und offene Wünsche bleiben über den Wechsel erhalten. Die Fachschaftszugehörigkeit erweitert keinen Zugriff auf Schülerdaten.
+
+**Schulkalender und Schuljahresstart (Tickets #123, #124)**
+
+8. **VERBINDLICH – Schulkalender:** Je Schuljahr werden Beginn der ersten Schulwoche und Ferienzeiten festgelegt. Eine Woche mit mindestens einem Unterrichtstag zählt als Schulwoche, vollständige Ferienwochen nicht. Die Zuordnung Schulwoche zu Datum ist sichtbar und auch für kommende Schuljahre nutzbar; für ein nicht vollständig eingerichtetes Schuljahr wird keine scheinbar verlässliche Schulwoche angezeigt.
+9. **VERBINDLICH – Schuljahresstart:** Verpflichtender Ablauf: (1) Schuljahr und Zeitraum, (2) Ferien und Schulwochen, (3) Klassen und Schülerzuordnungen mit ausdrücklicher Vollständigkeitsbestätigung (vorerst vorhandene Klassenverwaltung und CSV-Import), (4) Fachgruppen und Lehrkraft-Zuordnungen, (5) Fachschaften, abgeleitete Mitglieder und Leitungen prüfen, (6) Abschlussprüfung und Freigabe. Das neue Schuljahr kann vorbereitet werden, während das bisherige weiterläuft; reguläre Nutzung erst nach Freigabe. Die Schritte sind nach Rechten auf verschiedene Personen verteilbar. Ab Schritt 3 darf die Stundenplanung parallel beginnen; sie blockiert weder andere Schritte noch die Freigabe. ASV bleibt für die offizielle Klassen- und Schülerfortführung führend; nichts wird stillschweigend „plus eins“ fortgeschrieben (17.8). Budgetjahre bleiben Kalenderjahre: Ein Schuljahreswechsel eröffnet oder überträgt keine Fachbudgets.
+
+**Inventar und Einkauf (Tickets #125 bis #134)**
+
+10. **VERBINDLICH – Fachschaftseigentum (#125):** Alle Mitglieder einer Fachschaft legen Material an, bearbeiten es und korrigieren Bestände. Ein gemeinsam finanzierter Gegenstand wird **einmal** geführt und gehört genau einer Fachschaft: der mit dem größten Kostenanteil (Anteile derselben Fachschaft werden addiert); bei 50:50 mit der anlegenden Fachschaft bleibt diese Eigentümerin, bei weiteren Gleichständen wird aus den Fachschaften mit dem höchsten Anteil gewählt (Vorgabe: die anlegende, sofern dabei). Keine zusätzliche Verwaltung gemeinsam genutzter Bereiche. Zentrale Bereiche wie die Bücherverwaltung bestehen weiter ohne Fachschaft mit ihren bisherigen Verantwortlichen.
+11. **VERBINDLICH – Nutzbarkeit (#125):** Zustand eines Einzelstücks: „nutzbar“, „Reparatur benötigt“ (Hinweis, zählt weiter als vorhanden) oder „nicht mehr nutzbar“ (zählt nicht). Schadensmeldungen und ihre Historie bleiben; ein Schaden allein macht nichts „nicht mehr nutzbar“.
+12. **VERBINDLICH – Fachbudget (#126):** Ein Geldtopf je Fach und Kalenderjahr, inklusive Steuer, centgenau; Verteilung und Rundung ergeben immer den erfassten Gesamtbetrag. Lehr- und Lernmittel werden getrennt ausgewiesen, aber nicht getrennt budgetiert. Budget vergibt, wer das Recht zur Budgetverwaltung hat. Schuleinstellungen: Übertrag von Restmitteln (Vorgabe: keiner) und ob Bestell- oder Rechnungsdatum das Budgetjahr bestimmt. Anzeige: bewilligtes Budget (mit Übertrag), tatsächliche Kosten, Bindung und verbleibender Betrag, der negativ sein darf; Bestellen trotz fehlenden Budgets ist möglich und wird sichtbar angezeigt.
+13. **VERBINDLICH – Beschaffungswunsch (#127):** Eine konkrete Beschaffung bis zur Erledigung, kein Soll-Ausstattungsziel. Offene Wünsche bleiben im Folgejahr erhalten, ohne Geldübertrag; ein erledigter Wunsch öffnet sich bei späterem Defekt nicht von selbst. Vorschlagsmenge `max(0, benötigt − nutzbar vorhanden − bestellt und ausstehend)`. Ein fehlender Preis ist „unbekannt“, 0 Euro bleibt zulässig. „Benötigt bis“ als Datum oder Schuljahr und Schulwoche. Die Kategorie Lehr- oder Lernmittel setzt bereits die anlegende Person, auch bei Ausflügen und Dienstleistungen.
+14. **VERBINDLICH – Gemeinsame Anschaffung (#128):** Feste Prozentanteile je Fachbudget, zusammen 100 Prozent; jede beteiligte Leitung genehmigt ihren Anteil vor der Bestellung, eine Änderung erfordert erneute Bestätigung und bleibt dokumentiert. Die anlegende Fachschaft führt die Bestellung. Beträge werden nach den Anteilen verteilt (60:40 von 110 Euro = 66 und 44 Euro).
+15. **VERBINDLICH – Materialpaket und Budgetvorschlag (#129):** Pakete werden im Vorschlag vollständig berücksichtigt, bepreist werden nur noch zu beschaffende Bestandteile. Positionen ohne Schätzpreis kommen nicht in den Antrag; ein Paket mit fehlendem notwendigen Preis wird mit sichtbarem Grund ausgelassen. Prioritäten: notwendig, wichtig, sinnvoll, Nice to have. Passt ein Paket nicht, dürfen kleinere nachrücken. Ein Vorschlag ist weder Bestellung noch Genehmigung.
+16. **VERBINDLICH – Budgetantrag (#130):** Aus Auswahl oder „Alles einreichen“, getrennt nach Lehr- und Lernmitteln und je Fach mit Anteilen, digital und druckbar. Die Verwaltung bewilligt ganz oder teilweise; beantragter und bewilligter Betrag bleiben nachvollziehbar. Die Bewilligung bindet die Verwendung nicht an die Einzelkäufe.
+17. **VERBINDLICH – Bestellung und Bindung (#131):** Genehmigung und Bestellung durch die Fachschaftsleitung; Sammelbestellungen nur innerhalb einer federführenden Fachschaft. Die Bestellung hält Menge und Preise fest; spätere Änderungen an Inventar oder Wunsch verändern sie nicht. Mit der Bestellung wird die volle Summe einschließlich Versand und Nebenkosten gebunden (Nebenkosten anteilig nach Warenwert); Wünsche und Anträge binden kein Geld.
+18. **VERBINDLICH – Wareneingang (#132):** Lieferungen bestätigen Leitung und Mitglieder ausdrücklich, auch teilweise; physisches Material geht als Zugang zu einem Bestand oder als neues Einzelstück in das Inventar der Eigentümer-Fachschaft, Ausflüge und Dienstleistungen nur als bestätigte Leistung. Eine erneute Bestätigung bucht nicht doppelt.
+19. **VERBINDLICH – Rechnung (#133):** Belege reichen Leitung und Verwaltung ein, Beträge erfasst die Verwaltung. Teil- und Schlussrechnungen ersetzen die zugehörige Bindung durch tatsächliche Kosten, nie zusätzlich (100 Euro bestellt, 110 Euro abgerechnet = 110 Euro Belastung). Lieferung und Rechnung werden getrennt geführt. Bei Rechnungsdatum bestimmt jede Rechnung ihr Budgetjahr, bei Bestelldatum das Bestelljahr.
+20. **VERBINDLICH – Storno, Rückgabe, Rückbuchung (#134):** Ein Storno hebt die Bindung auf; eine Rückgabe erfasst den Inventarabgang, gibt aber erfasste Kosten erst mit der gebuchten Rückerstattung frei. Bei der Rückbuchung wählt die Verwaltung Ziel-Fachbudget und Budgetjahr (Vorgabe: ursprüngliche Zuordnung), gutgeschrieben wird genau einmal. Die Leitung entscheidet, ob der Wunsch offen bleibt.
+21. **VERBINDLICH – Zuständigkeiten:** Mitglieder sehen Vorgänge, Finanzstände und Belege ihrer Fachschaft, legen Material und Wünsche an und bestätigen Lieferungen. Die Leitung genehmigt, bestellt, genehmigt den eigenen Kostenanteil und reicht Budgetanträge und Rechnungen ein. Rechnungsbeträge und Rückerstattungen bucht, Budget vergibt und Fachschaften verwaltet nur, wer das entsprechende Recht hat. Sicht auf eine gemeinsame Anschaffung gewährt keinen Zugriff auf die übrigen Daten der beteiligten Fachschaft.
 
 ---
 
@@ -1930,7 +1967,7 @@ Dieser Abschnitt ist **kein Backlog vermeintlich vergessener Grundsatzfragen**. 
 - Dediziertes **Notfall- und Alarmierungsmodul** inklusive Sicherheitsliste, verlässlicher organisatorischer Freigabe und sicherem Betrieb.
 - Zusätzliche **Bundesländer**, berufliche Schulen und SBBZ sowie optional schulformspezifische Standardprofile.
 - Weitergehende externe **Integrationen, SSO/Passkeys** und weitere Schulsoftware-Schnittstellen.
-- Optionales Modul **Inventar** (P5, 17.17) und danach ein eigenes Modul **Einkauf**.
+- Optionales gemeinsames Modul **Inventar und Einkauf** (P5, 17.17 und 17.19; Kennung `inventory`). ~~Danach ein eigenes Modul Einkauf~~ **[Ersetzt durch 17.19 / Rev. 4]**.
 
 ### 18.4 Wenige bewusst markierte Prüf- und Auslegungspunkte
 
