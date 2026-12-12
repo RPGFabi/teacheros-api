@@ -70,13 +70,13 @@ final class TestDataCommandSafetyTest extends TestCase
     {
         $root = dirname(__DIR__, 2);
         // Unerreichbare Dienste: selbst die Fehlersperren duerfen keine Verbindung versuchen.
-        $process = proc_open([PHP_BINARY, $root . '/' . $entry, ...$arguments], [
+        $process = proc_open([PHP_BINARY, $root . '/tests/Support/test-data-command.php', ...$arguments], [
             1 => ['pipe', 'w'], 2 => ['pipe', 'w'],
         ], $pipes, $root, array_merge(getenv(), [
             'DB_HOST' => '127.0.0.1', 'DB_PORT' => '1', 'DB_NAME' => 'unreachable', 'DB_USER' => 'unreachable',
             'DB_PASSWORD' => 'unreachable', 'AUTH_SERVICE_URL' => 'http://127.0.0.1:1', 'LOG_LEVEL' => 'off',
             'TEST_DATA_PASSWORD' => 'Synthetic-Test-Password-140!',
-        ], $env));
+        ], $env, ['TEST_DATA_COMMAND_ENTRY' => $entry, 'TEST_DATA_COMMAND_ENV' => json_encode($env, JSON_THROW_ON_ERROR)]));
         $out = stream_get_contents($pipes[1]);
         $err = stream_get_contents($pipes[2]);
         fclose($pipes[1]);

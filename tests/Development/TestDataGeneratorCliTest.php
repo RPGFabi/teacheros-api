@@ -43,8 +43,10 @@ final class TestDataGeneratorCliTest extends TestCase
 
     private function generate(array $arguments = ['--seed=22'], array $env = [], bool $setup = false): array
     {
-        return $this->app->cli($setup ? 'setup/run.php' : 'bin/generate-test-data.php', $setup ? ['--mode=seed'] : $arguments,
-            array_merge($this->auth->env(), ['TEST_DATA_GENERATOR_ENABLED' => 'true', 'TEST_DATA_PASSWORD' => self::PASSWORD], $env));
+        return $this->app->cli('tests/Support/test-data-command.php', $setup ? ['--mode=seed'] : $arguments,
+            array_merge($this->auth->env(), ['TEST_DATA_GENERATOR_ENABLED' => 'true', 'TEST_DATA_PASSWORD' => self::PASSWORD], $env,
+                ['TEST_DATA_COMMAND_ENTRY' => $setup ? 'setup/run.php' : 'bin/generate-test-data.php',
+                    'TEST_DATA_COMMAND_ENV' => json_encode($env, JSON_THROW_ON_ERROR)]));
     }
 
     public function testSeedEinstiegErzeugtDieVollstaendigeEntwicklungsschuleUndLehntBestandOhneAenderungAb(): void
