@@ -19,6 +19,7 @@ use TeacherOS\Modules\Accounts\OwnAccountController;
 use TeacherOS\Modules\ClassLeaders\ClassLeadersModule;
 use TeacherOS\Modules\ClassMemberships\ClassMembershipsModule;
 use TeacherOS\Modules\Classes\ClassesModule;
+use TeacherOS\Modules\Guardians\GuardiansModule;
 use TeacherOS\Modules\Inventory\InventoryModule;
 use TeacherOS\Modules\StudentImports\StudentImportsModule;
 use TeacherOS\Modules\Students\StudentLinkGuards;
@@ -79,8 +80,9 @@ final class AppBootstrap
         $router->get('/api/accounts', [AccountsController::class, 'index'], [...$authenticated, RequirePermission::for(PermissionCatalog::ACCOUNTS_VIEW)]);
         $router->post('/api/accounts/invitations', [AccountsController::class, 'invite'], [...$authenticated, RequirePermission::for(PermissionCatalog::ACCOUNTS_INVITE)]);
         $router->post('/api/accounts/:id/reinvite', [AccountsController::class, 'reinvite'], [...$authenticated, RequirePermission::for(PermissionCatalog::ACCOUNTS_INVITE)]);
-        // Konto <-> Person (Ticket #99): Personensuche fuer Einladen und Umhaengen; Umhaengen mit eigenem Recht, Antwort ist die Lesesicht.
-        $router->get('/api/persons', [AccountsController::class, 'persons'], [...$authenticated, RequirePermission::forAny([PermissionCatalog::ACCOUNTS_INVITE, PermissionCatalog::ACCOUNTS_LINK_PERSON])]);
+        // Konto <-> Person (Ticket #99): Personensuche fuer Einladen und Umhaengen, auch fuer das Zuordnen Erziehungsberechtigter (#100);
+        // Umhaengen mit eigenem Recht, Antwort ist die Lesesicht.
+        $router->get('/api/persons', [AccountsController::class, 'persons'], [...$authenticated, RequirePermission::forAny([PermissionCatalog::ACCOUNTS_INVITE, PermissionCatalog::ACCOUNTS_LINK_PERSON, PermissionCatalog::GUARDIANS_MANAGE])]);
         $router->post('/api/accounts/:id/person', [AccountAccessController::class, 'changePerson'], [
             ...$authenticated,
             RequirePermission::for(PermissionCatalog::ACCOUNTS_LINK_PERSON),
@@ -130,7 +132,7 @@ final class AppBootstrap
         // Stammdaten (Spec #17, ebenfalls `core`): jedes Modul meldet seine Routen und seine Pruefungen an den Erweiterungspunkten
         // anderer Module selbst an (ModuleRegistration); hier steht nur die Liste. Neue Module kommen in diese Liste.
         $points = new ExtensionPoints();
-        foreach ([new OperationsModule(), new SchoolYearsModule(), new ClassesModule(), new SubjectsModule(), new SchoolSettingsModule(), new TeachingGroupsModule(), new TeacherAssignmentsModule(), new ClassLeadersModule(), new StudentsModule(), new ClassMembershipsModule(), new StudentImportsModule(), new TeachingGroupMembershipsModule(), new TeachingModule(), new InventoryModule()] as $module) {
+        foreach ([new OperationsModule(), new SchoolYearsModule(), new ClassesModule(), new SubjectsModule(), new SchoolSettingsModule(), new TeachingGroupsModule(), new TeacherAssignmentsModule(), new ClassLeadersModule(), new StudentsModule(), new GuardiansModule(), new ClassMembershipsModule(), new StudentImportsModule(), new TeachingGroupMembershipsModule(), new TeachingModule(), new InventoryModule()] as $module) {
             $module->register($router, $points);
         }
         // Konten (Kern) haengen an Personen (Ticket #99): eine Schueler/in mit Konto wird nicht geloescht.

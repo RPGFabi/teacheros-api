@@ -106,6 +106,26 @@ Jedes Konto gehört zu genau einer Person (`accounts.person_id`, eindeutig, Frem
 - Namen erscheinen in `GET /api/accounts` (`person`), im Kontodetail (`account.person`, dazu `person_action` mit `allowed`/`code`/`reason`), in `GET /api/me` (`account.person`) und in der Lehrkraft-Auswahl (`first_name`, `last_name`).
 - Zugriff auf die Daten der eigenen Person braucht Recht **und** Verknüpfung (`PersonAccess`); die Verknüpfung vergibt keine Rolle.
 
+## Erziehungsberechtigte (Ticket #100, ADR 0010)
+
+Erziehungsberechtigte sind Personen mit Zuordnung zum Kind (`student_guardians`); Kontaktdaten an der Person (`person_phones`, `person_addresses`), weitere Notfallkontakte je Kind (`student_emergency_contacts`). Modul `src/Modules/Guardians`.
+
+| Endpunkt | Recht | Antwort |
+|---|---|---|
+| `GET /api/students/{id}/guardians` | `guardians.view` oder `guardians.manage` | `200 {"guardians": [{id, relationship, can_view, can_contact, starts_on, ends_on, status, deletable, person: {id, first_name, last_name, has_account, is_self, phones, address}}], "emergency_contacts": [{id, name, relationship, phone}]}` |
+| `POST /api/students/{id}/guardians` mit `person_id` **oder** `person` (+ `allow_duplicate`), `relationship`, optional `can_view`, `can_contact` (Standard `true`), `starts_on` (Standard heute), `ends_on` | `guardians.manage` | `201` mit `id` und der Übersicht |
+| `POST /api/guardian-links/{id}/update` mit `relationship`, `can_view`, `can_contact` (fehlende bleiben) | `guardians.manage` | `200` Übersicht |
+| `POST /api/guardian-links/{id}/end` mit optional `ends_on` (letzter Tag, Standard heute) | `guardians.manage` | `200` Übersicht |
+| `POST /api/guardian-links/{id}/delete` | `guardians.manage` | `200`, nur am Tag der Anlage |
+| `POST /api/persons/{id}/contact-details` mit `phones: [{label: mobile\|home\|work, number}]`, `address: {street, postal_code, city}\|null` | `guardians.manage` | `200` die gespeicherten Kontaktdaten; ersetzt alles |
+| `POST /api/students/{id}/emergency-contacts`, `/api/emergency-contacts/{id}/update`, `.../delete` mit `name`, `relationship`, `phone` | `guardians.manage` | `201`/`200` |
+
+- Codes: `404 student_not_found`/`person_not_found`/`guardian_link_not_found`/`emergency_contact_not_found`; `409 person_duplicate` (mit `candidates`, jetzt mit `children`)/`guardian_link_overlap`/`guardian_link_ended`/`guardian_link_applied`/`guardian_link_not_deletable`/`person_not_guardian`; `422 self_guardian`/`invalid_validity`; `403 own_guardian_link`.
+- `GET /api/persons` steht auch mit `guardians.manage` offen; `children` nur mit `guardians.view` oder `.manage`, sonst `null`.
+- Einsicht serverseitig: `GuardianAccess::personMayView()`/`accountMayView()` lesen bei jedem Aufruf die Datenbank (Schalter, Zeitraum, Austritt). Kontakt: `personMayBeContacted()` (Schalter und Zeitraum).
+- Audit: `guardian_link.created|updated|ended|deleted` (Kennungen, Schalter, Tage), `person.contact_updated` (nur Anzahl Nummern, `has_address`), `emergency_contact.created|updated|deleted` (nur `student_id`).
+- Eine Schüler/in mit Zuordnung (als Kind oder selbst als Elternteil) oder Notfallkontakt ist nicht löschbar (`student_linked`).
+
 ## Rollen im Web (Ticket #32)
 
 Lesender Teil der Rollenverwaltung (ADR 0002 B4, Nachtrag #11). Beide Endpunkte brauchen ein gültiges Token und **eines** der drei Verwaltungsrechte `roles.manage`, `roles.assign` oder `permissions.assign` (ein `roles.view` gibt es nicht); sonst `403 {"code": "forbidden"}`.
@@ -759,6 +779,14 @@ Ausleihen der Bücherverwaltung (Spec #85, Source of Truth 17.17 Nr. 9). Migrati
 - **Audit:** `inventory_loan.issued`, `.returned`, `.lost`, nur mit Kennungen.
 - **Web** (`src/inventory/`): Abschnitte „Ausgabe“ und „Rückgabe“ (nur Verantwortliche, `LoanIssueSection`, `LoanReturnSection`) und „Offene Bücher“ (`OpenLoansSection`, mit Historie je Schüler/in und „Verloren“ für Verantwortliche), Exemplar-Historie in `BookTitleDetail` (`CopyLoanHistory`). Der Scan nutzt `ScanInput`; die Kamera (`CameraScanner`, Formate `code_128`, `ean_13`, `ean_8`, `code_39`, derselbe Code höchstens alle 2,5 s, Kamera wird beim Schließen und Verlassen freigegeben) ruft denselben `onScan` auf. Die Scans laufen strikt der Reihe nach (`scanQueue.ts`, `ScanResults` zeigt das Ergebnis je Scan); ein Schadenstext zu Ausgabe und Rückgabe (`NextDamage.tsx`) wird beim Scan gebunden und gilt nur für dieses Buch, ein gescheiterter Scan stellt ihn nur wieder her, wenn das Feld leer ist. „Offene Bücher“ erscheinen über `has_open_books` aus `GET /api/inventory/areas` auch ohne sichtbaren Bereich (Klassenleitung). `zxing-wasm` steht in `package.json` mit genau der Version, die `barcode-detector` festlegt. Der Leser kommt aus dem npm-Paket `barcode-detector` (Ponyfill), wird erst beim Start der Kamera geladen und holt seine `.wasm` aus dem eigenen Build (`?url`-Import und `setZXingModuleOverrides` überschreiben die CDN-Voreinstellung von jsDelivr; im `vite build` liegt `zxing_reader-*.wasm` unter `assets/`). `InventoryLinkView` zeigt ein Exemplar (`kind: copy` der Nummernsuche) mit seinen Schäden wie ein Einzelstück; `StudentDetail` zeigt den Hinweis zum Austritt.
 - Tests: `tests/Inventory/InventoryLoansTest.php`, `InventoryLoanVisibilityTest.php` (Aufbau in `LoansTestCase`); Web `loansFlow.test.tsx`, `CameraScanner.test.tsx`, `camera.reader.test.ts`, `scanQueue.test.ts`, `StudentDetail.test.tsx`.
+
+## Inventar und Einkauf: ein gemeinsames Modul (Ticket #121)
+
+Seit Source of Truth 17.19 (Dach-Spezifikation #120) sind Inventar und Einkauf **ein** optionales Modul mit der bestehenden Kennung `inventory`. Keine Migration: Modulfreigaben, Rechte (`inventory.view`, `inventory.manage`), Routen unter `/api/inventory/…` und Daten bleiben unverändert.
+
+- **API:** `ModuleCatalog::INVENTORY` heißt im Verzeichnis „Inventar und Einkauf“ (Anzeige in der Modul-CLI); es gibt keine weitere Kennung für den Einkauf (`ModuleCatalogTest`). Einkaufsrouten (#125 bis #134) melden sich in `InventoryModule` bzw. als weitere `InventoryRouteSection` an und hängen damit an `ModuleGate::route(ModuleCatalog::INVENTORY, …)`; die Modulfreigabe ersetzt nie die Rechte- und Objektprüfung, Einkaufsrechte kommen als eigene Rechte hinzu. Fachschaften und Schulkalender (#122 bis #124) gehören zu `core`.
+- **Web:** Portal „Inventar und Einkauf“ (`#/inventar`, Modul `inventory`, unverändert Recht `inventory.view` oder `inventory.manage`). Jeder Abschnitt in `inventorySections.tsx` trägt eine Gruppe (`inventory` oder `purchasing`, `sectionGroups` in `sections.ts`); die Navigation zeigt je Gruppe mit sichtbaren Abschnitten eine benannte Zeile („Inventar“, „Einkauf“). Einkaufsabschnitte kommen als Zeile mit `group: 'purchasing'` dazu, `InventoryPage` bleibt unverändert.
+- **Begriffe:** `GLOSSARY.md`, Abschnitte „Fachschaften und Schulkalender“ und „Einkauf“; Planung in `docs/roadmap.md` (P5).
 
 ## Automatischer Abgleich und Betriebshinweise (Ticket #39)
 

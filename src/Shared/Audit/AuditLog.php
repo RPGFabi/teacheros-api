@@ -169,6 +169,38 @@ final class AuditLog
      */
     public const ACCOUNT_PERSON_CHANGED = 'account.person_changed';
 
+    /**
+     * Telefonnummern und Postadresse einer erziehungsberechtigten Person wurden ersetzt (Ticket #100); Objekt `person`: Kennung,
+     * Kontext: phones (Anzahl), has_address. Nie Nummern oder Adressen.
+     */
+    public const PERSON_CONTACT_UPDATED = 'person.contact_updated';
+
+    // --- Erziehungsberechtigte ---
+
+    /**
+     * Eine Person wurde einem Kind zugeordnet (Ticket #100); Objekt `guardian_link`: Kennung der Zuordnung, Kontext: student_id,
+     * guardian_id (Kennung der Person), relationship, can_view, can_contact, starts_on, ends_on (letzter Tag, null = offen).
+     */
+    public const GUARDIAN_LINK_CREATED = 'guardian_link.created';
+
+    /** Beziehung, Einsicht oder Kontakt einer Zuordnung geaendert (Ticket #100); Kontext: student_id, guardian_id, je old_* und neuer Wert. */
+    public const GUARDIAN_LINK_UPDATED = 'guardian_link.updated';
+
+    /** Eine Zuordnung wurde beendet oder befristet (Ticket #100); Kontext: student_id, guardian_id, old_ends_on, ends_on (letzter Tag). */
+    public const GUARDIAN_LINK_ENDED = 'guardian_link.ended';
+
+    /** Eine am selben Tag angelegte Zuordnung wurde geloescht (Ticket #100); Kontext: student_id, guardian_id. */
+    public const GUARDIAN_LINK_DELETED = 'guardian_link.deleted';
+
+    /** Ein weiterer Notfallkontakt wurde angelegt (Ticket #100); Objekt `emergency_contact`: Kennung, Kontext: student_id. Nie Name oder Nummer. */
+    public const EMERGENCY_CONTACT_CREATED = 'emergency_contact.created';
+
+    /** Ein weiterer Notfallkontakt wurde geaendert (Ticket #100); Kontext: student_id. */
+    public const EMERGENCY_CONTACT_UPDATED = 'emergency_contact.updated';
+
+    /** Ein weiterer Notfallkontakt wurde geloescht (Ticket #100); Kontext: student_id. */
+    public const EMERGENCY_CONTACT_DELETED = 'emergency_contact.deleted';
+
     // --- Schüler/innen ---
 
     /** Eine Schüler/in wurde angelegt (Ticket #72); Objekt `student`: Kennung der Person, ohne Kontext (weder Name noch Geburtsdatum). */

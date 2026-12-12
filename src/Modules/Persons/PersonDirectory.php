@@ -13,7 +13,8 @@ use TeacherOS\Shared\Text\Text;
  * Personen fuer die Auswahl beim Einladen und Umhaengen eines Kontos und fuer den Dublettenhinweis (Ticket #99). Name und
  * "Konto ja/nein" sieht jeder, der Konten einladen oder verknuepfen darf; Geburtsdatum und Klasse sind Daten der Schueler/in und
  * erscheinen nur mit `students.view` ("die Daten sieht nur, wer sie auch sonst sehen darf"). `details_visible` sagt, ob sie
- * enthalten sind; sonst sind sie null. Kinder kommen mit dem Folgeticket der Erziehungsberechtigten dazu.
+ * enthalten sind; sonst sind sie null. Die Kinder einer Person (Ticket #100) erscheinen nur mit `guardians.view` oder
+ * `guardians.manage`; sonst ist `children` null.
  */
 final class PersonDirectory
 {
@@ -40,11 +41,14 @@ final class PersonDirectory
      * CLI, sieht alles).
      *
      * @param list<string> $ids
-     * @return list<array{id:string,first_name:string,last_name:string,has_account:bool,details_visible:bool,is_student:?bool,birth_date:?string,class_name:?string}>
+     * @return list<array{id:string,first_name:string,last_name:string,has_account:bool,details_visible:bool,is_student:?bool,birth_date:?string,class_name:?string,children:?list<array{id:string,first_name:string,last_name:string}>}>
      */
     public function describe(?string $viewerId, array $ids): array
     {
         $details = $viewerId === null || PermissionCatalog::service()->can($viewerId, PermissionCatalog::STUDENTS_VIEW);
+        $children = $viewerId === null || PermissionCatalog::service()->canAny($viewerId, [PermissionCatalog::GUARDIANS_VIEW, PermissionCatalog::GUARDIANS_MANAGE])
+            ? $this->repository->childrenOf($ids)
+            : null;
         return array_map(static fn (array $p): array => [
             'id' => $p['id'],
             'first_name' => $p['first_name'],
@@ -54,6 +58,7 @@ final class PersonDirectory
             'is_student' => $details ? $p['is_student'] : null,
             'birth_date' => $details ? $p['birth_date'] : null,
             'class_name' => $details ? $p['class_name'] : null,
+            'children' => $children === null ? null : ($children[$p['id']] ?? []),
         ], $this->repository->details($ids, $this->clock->today()));
     }
 }
