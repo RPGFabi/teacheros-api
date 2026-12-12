@@ -37,6 +37,8 @@ final class AccountAccessView
             'account_actions' => $this->accountActions($account, $viewerId),
             // Umhaengen auf eine andere Person (Ticket #99): ob der Betrachter es darf, sonst warum nicht.
             'person_action' => ActionOutcome::of((new AccountPersonRules($this->accounts))->refusal($viewerId, $account)),
+            // Verwalteter Passwort-Reset per Code (Ticket #30): ob der Betrachter ihn starten bzw. fortsetzen darf, sonst warum nicht.
+            'password_reset_action' => ActionOutcome::of((new PasswordResetRules($viewerId))->refusal($account)),
         ];
     }
 
@@ -117,6 +119,8 @@ final class AccountAccessView
                 'login_sync_pending' => $account->openCall(DisableLoginCall::OPERATION) !== null,
                 'login_sync_error' => $account->openCall(DisableLoginCall::OPERATION)?->rejectionCode,
                 'open_calls' => $this->openCalls($account),
+                // "Reset unvollstaendig" (Ticket #30): gestartet, vom Anmeldedienst noch nicht bestaetigt; der Zugang bleibt gesperrt.
+                'password_reset_pending' => $account->openCall(PasswordResetCall::OPERATION) !== null,
                 // Die Person des Kontos mit Namen (Ticket #99); null beim Schuladmin.
                 'person' => $this->accounts->persons([$account->publicUserId])[$account->publicUserId] ?? null,
             ];

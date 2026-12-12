@@ -16,7 +16,7 @@ declare(strict_types=1);
  * nacheinander, daher genuegt eine einfache Datei.
  *
  * Steuerung (nur fuer Tests):
- *   POST /__stub/script  {"invite"|"delete"|"disable-login"|"enable-login"|"mfa-requirement"|"revoke-sessions"|"mfa-reset":[{"status":500,"body":{...},"delay":1.5,"raw":"kein JSON"}]}  haengt Antworten an; je Aufruf wird eine verbraucht
+ *   POST /__stub/script  {"invite"|"delete"|"disable-login"|"enable-login"|"mfa-requirement"|"revoke-sessions"|"mfa-reset"|"password-reset-code":[{"status":500,"body":{...},"delay":1.5,"raw":"kein JSON"}]}  haengt Antworten an; je Aufruf wird eine verbraucht
  *   GET  /__stub/calls   aufgezeichnete Aufrufe
  */
 
@@ -28,7 +28,7 @@ $maxAge = 300;
 $load = static function () use ($statePath): array {
     $raw = is_file($statePath) ? file_get_contents($statePath) : false;
     $state = $raw === false ? [] : (json_decode($raw, true) ?: []);
-    return $state + ['calls' => [], 'script' => ['invite' => [], 'delete' => [], 'disable-login' => [], 'enable-login' => [], 'mfa-requirement' => [], 'revoke-sessions' => [], 'mfa-reset' => []], 'invited' => [], 'generation' => [], 'nonces' => []];
+    return $state + ['calls' => [], 'script' => ['invite' => [], 'delete' => [], 'disable-login' => [], 'enable-login' => [], 'mfa-requirement' => [], 'revoke-sessions' => [], 'mfa-reset' => [], 'password-reset-code' => []], 'invited' => [], 'generation' => [], 'nonces' => []];
 };
 $save = static function (array $state) use ($statePath): void {
     file_put_contents($statePath, json_encode($state));
@@ -60,7 +60,7 @@ if ($path === '/__stub/calls') {
     $reply(200, ['calls' => $state['calls']]);
 }
 
-$routes = ['/internal/users/invite' => 'invite', '/internal/users/delete' => 'delete', '/internal/users/disable-login' => 'disable-login', '/internal/users/enable-login' => 'enable-login', '/internal/users/mfa-requirement' => 'mfa-requirement', '/internal/users/revoke-sessions' => 'revoke-sessions', '/internal/users/mfa-reset' => 'mfa-reset'];
+$routes = ['/internal/users/invite' => 'invite', '/internal/users/delete' => 'delete', '/internal/users/disable-login' => 'disable-login', '/internal/users/enable-login' => 'enable-login', '/internal/users/mfa-requirement' => 'mfa-requirement', '/internal/users/revoke-sessions' => 'revoke-sessions', '/internal/users/mfa-reset' => 'mfa-reset', '/internal/users/password-reset-code' => 'password-reset-code'];
 if ($method !== 'POST' || !isset($routes[$path])) {
     $reply(404, ['error' => 'Not found']);
 }
@@ -146,6 +146,11 @@ $publicId = (string) ($payload['public_user_id'] ?? '');
 if ($kind === 'mfa-reset') { // wie der echte Dienst (G1): idempotent 200, beim Aufruf ohne eingerichtetes TOTP mfa_was_enabled false
     $save($state);
     $reply(200, ['ok' => true, 'public_user_id' => $publicId, 'mfa_was_enabled' => false]);
+}
+if ($kind === 'password-reset-code') { // wie der echte Dienst (Ticket #30): jeder Aufruf ein neuer Code, 72 Stunden gueltig
+    $save($state);
+    $code = strtoupper(substr(bin2hex(random_bytes(6)), 0, 12));
+    $reply(200, ['ok' => true, 'public_user_id' => $publicId, 'reset_code' => implode('-', str_split(strtr($code, ['I' => '1', 'L' => '1', 'O' => '0', 'U' => 'V']), 4)), 'expires_at' => gmdate('Y-m-d\TH:i:s\Z', time() + 72 * 3600)]);
 }
 if ($kind === 'disable-login' || $kind === 'enable-login') { // wie der echte Dienst: idempotent 200 (Ereignis und Grund prueft erst ein Test an den Aufrufen)
     $save($state);

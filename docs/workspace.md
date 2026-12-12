@@ -261,6 +261,17 @@ Ein Verwalter mit `accounts.reset_mfa` setzt das TOTP eines Kontos zurück (Glos
 - **Lesesicht:** `account_actions` enthält `reset_totp {allowed, code, reason}` immer, hinter `revoke_sessions` (bei noch nicht angenommenen Konten gesperrt mit `account_not_active`).
 - Tests: `tests/Accounts/TotpResetTest.php` (HTTP gegen MariaDB und den Auth-Stub, `AuthStub::mfaResetCalls()`, Skript-Kind `mfa-reset`).
 
+## Passwort-Reset per Code für Konten ohne E-Mail (Ticket #30)
+
+Die Schulverwaltung (`accounts.reset_password`, schulweit) oder die Klassenleitung (`accounts.reset_password_own_students`, nur Schüler/innen ihrer heute geleiteten Klassen; Migration 0060 gibt es der Rolle Lehrkraft) setzt das Passwort eines aktiven Kontos ohne E-Mail zurück (Glossar: Reset-Code; ADR 0002 Nachtrag #30). `POST /api/accounts/{id}/password-reset` (ohne Body, `PasswordResets::issue`) antwortet mit `{account: {id, login_name, person}, reset_code, reset_expires_at}`; der Code steht nur in dieser Antwort.
+
+- **Regeln** (`PasswordResetRules`): Recht (403 `forbidden`), eigenes Konto (409 `self_password_reset`), Schuladmin/Admin (`AdminProtection`, #98), Klassenleitung nur eigene Schüler/innen (403 `not_own_student`), P2 (403 `permission_not_held`), Status (409 `account_not_active`), E-Mail-Konto (409 `account_has_email`).
+- **Ablauf:** Transaktion mit Sitzungsgrenze, offenem Aufruf `reset_password` (`PasswordResetCall`, `TokenBlockingCall` und `ManualOnlyCall`) und Audit `account.password_reset`; dann der Webhook des Anmeldedienstes; erst nach Bestätigung entfernt eine zweite Transaktion den Aufruf, setzt die Sitzungsgrenze erneut und schreibt `account.password_reset_code_issued` (`expires_at`, nie der Code).
+- **Fehler:** Ausfall `502`, Ablehnung `409` (mit `details.rejection_code`), beide `password_reset_incomplete`: der Zugang bleibt gesperrt, `password_reset_pending` in Lesesicht und Kontenliste („Reset unvollständig“). Derselbe Endpunkt setzt fort und stellt einen neuen Code aus; eine verlorene Antwort gibt den Zugang nicht frei.
+- **Nur manuell:** `OpenCalls::run` (Outbox #39, Selbstheilung) überspringt `ManualOnlyCall`; „Abgleich wiederholen“ wird dafür nicht angeboten (`OpenCalls::hasResyncableCalls`).
+- **Sichten:** Lesesicht `password_reset_action {allowed, code, reason}` und `account.password_reset_pending`; die Klassenliste `/api/teaching/classes/{id}/students` liefert mit einem Reset-Recht je Schüler/in `account` mit `password_reset_action`. `accounts.reset_password` öffnet die Kontodetailansicht (`ACCOUNT_DETAIL_READERS`).
+- Tests: `tests/Accounts/PasswordResetTest.php` (Auth-Stub `passwordResetCodeCalls()`).
+
 ## Eigener Sitzungswiderruf auf „Mein Konto“ (Ticket #50)
 
 Jedes Konto beendet seine eigenen Sitzungen, auch die aktuelle, ohne besonderes Recht (ADR 0002, Nachtrag #16). `POST /api/me/revoke-sessions` (ohne Body, `OwnAccountController`) verlangt ein gültiges Token (wie alle fachlichen Routen auch die MFA-Pflicht, B3) und antwortet mit `{"revoked": true}`.

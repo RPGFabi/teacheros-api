@@ -11,6 +11,11 @@ use TeacherOS\Shared\Assignments\Validity;
 use TeacherOS\Shared\Clock\Clock;
 use TeacherOS\Shared\Clock\SystemClock;
 use TeacherOS\Shared\Exceptions\CodedException;
+use TeacherOS\Shared\Security\AccountRepository;
+use TeacherOS\Shared\Security\ActionOutcome;
+use TeacherOS\Shared\Security\PasswordResetCall;
+use TeacherOS\Shared\Security\PasswordResetRules;
+use TeacherOS\Shared\Security\PermissionCatalog;
 
 /**
  * Der Unterrichtszugang (Ticket #20, GLOSSARY.md: Unterrichtszugang): was eine Lehrkraft ueber ihre heute gueltigen Zuordnungen
@@ -78,7 +83,36 @@ final class Teaching
             throw new CodedException('class_not_found', 404, 'Die Klasse gibt es nicht.');
         }
         $students = array_map(static fn (array $s): array => $s + ['class' => $class], $this->repository->classMembersOn($classId, $day));
-        return ['on' => $day, 'class' => $class, 'students' => $students];
+        return ['on' => $day, 'class' => $class, 'students' => $this->withResetAccounts($accountId, $students)];
+    }
+
+    /**
+     * Fuer die Klassenleitung mit einem Reset-Recht (Ticket #30) traegt jede Schueler/in ihr Konto: Kennung, Anmeldename, ob eine
+     * E-Mail hinterlegt ist, "Reset unvollstaendig" und ob der Betrachter das Passwort zuruecksetzen darf (sonst Code und Grund aus
+     * {@see PasswordResetRules}). Ohne Konto `null`. Ohne Reset-Recht bleibt die Liste unveraendert (kein Feld `account`).
+     *
+     * @param list<array<string,mixed>> $students
+     * @return list<array<string,mixed>>
+     */
+    private function withResetAccounts(string $viewerId, array $students): array
+    {
+        if (!PermissionCatalog::service()->canAny($viewerId, PermissionCatalog::PASSWORD_RESET_RIGHTS)) {
+            return $students;
+        }
+        $accounts = new AccountRepository();
+        $rules = new PasswordResetRules($viewerId, $this->clock);
+        return array_map(static function (array $s) use ($accounts, $rules): array {
+            $id = $accounts->findByPerson((string) $s['id']);
+            $account = $id === null ? null : $accounts->findByPublicUserId($id);
+            return $s + ['account' => $account === null ? null : [
+                'id' => $account->publicUserId,
+                'login_name' => $account->loginName,
+                'status' => $account->status->value,
+                'has_email' => $account->email !== null,
+                'password_reset_pending' => $account->openCall(PasswordResetCall::OPERATION) !== null,
+                'password_reset_action' => ActionOutcome::of($rules->refusal($account)),
+            ]];
+        }, $students);
     }
 
     /**

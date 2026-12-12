@@ -37,6 +37,15 @@ final class AuditLog
     /** Die Verwaltung hat das TOTP eines Kontos zurueckgesetzt (Ticket #49); ohne Kontext (ob TOTP eingerichtet war, ist bei gescheitertem Abgleich unbekannt). */
     public const ACCOUNT_TOTP_RESET = 'account.totp_reset';
 
+    /**
+     * Ein verwalteter Passwort-Reset wurde gestartet oder fortgesetzt (Ticket #30), festgeschrieben vor dem Aufruf an den Anmeldedienst;
+     * Kontext: continued (ein offener Reset wurde fortgesetzt bzw. ein neuer Code verlangt). Nie Passwort oder Code.
+     */
+    public const ACCOUNT_PASSWORD_RESET = 'account.password_reset';
+
+    /** Der Anmeldedienst hat den Reset bestaetigt und einen Code ausgestellt (Ticket #30); Kontext: expires_at. Nie der Code. */
+    public const ACCOUNT_PASSWORD_RESET_CODE_ISSUED = 'account.password_reset_code_issued';
+
     /** Der Betreiber hat den Zugang des Schuladmins neu ausgestellt (Ticket #98); Objekt ist das neue Konto, Kontext: replaces (das bisherige, geloeschte Konto). */
     public const ACCOUNT_ACCESS_RESTORED = 'account.access_restored';
 

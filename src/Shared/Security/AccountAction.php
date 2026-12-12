@@ -67,7 +67,7 @@ enum AccountAction: string
     public function isOffered(Account $account): bool
     {
         return match ($this) {
-            self::ResyncLogin => $account->lockState->hasOpenCalls(),
+            self::ResyncLogin => (new OpenCalls())->hasResyncableCalls($account),
             self::Reactivate => $account->status === AccountStatus::Inactive,
             self::Deactivate, self::RevokeSessions, self::ResetTotp => true,
         };

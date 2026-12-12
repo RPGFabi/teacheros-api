@@ -29,10 +29,11 @@ final class AccessAdministrationEntryPointTest extends TestCase
     /**
      * Ausser Fassade und Teilen duerfen den Sperrzustand schreiben: `AccountRepository` selbst (`reactivate` ruft `removeOpenCall`), `SessionTermination` (der Baustein hinter dem Sitzungswiderruf
      * der Verwaltung und dem eigenen auf "Mein Konto", Ticket #50; schreibt in einer Transaktion samt Audit-Eintrag) und
-     * `OpenCalls` (holt offene Aufrufe nach, auch beim ersten Request nach der Sitzungsgrenze). Eine neue Zeile hier ist eine
-     * bewusste Entscheidung.
+     * `OpenCalls` (holt offene Aufrufe nach, auch beim ersten Request nach der Sitzungsgrenze) und `PasswordResets` (Passwort-Reset
+     * per Code, Ticket #30: Sitzungsgrenze und offener Aufruf vor dem Anmeldedienst, Freigabe erst nach seiner Bestaetigung, je in
+     * einer Transaktion samt Audit-Eintrag). Eine neue Zeile hier ist eine bewusste Entscheidung.
      */
-    private const LOCK_STATE_CALLERS = ['Shared/Security/AccountRepository.php', 'Shared/Security/SessionTermination.php', 'Shared/Security/OpenCalls.php'];
+    private const LOCK_STATE_CALLERS = ['Shared/Security/AccountRepository.php', 'Shared/Security/SessionTermination.php', 'Shared/Security/OpenCalls.php', 'Modules/Accounts/PasswordResets.php'];
 
     /** Empfaenger, die `AccessAdministration` sind: die Fassade selbst und ihre Halter. */
     private const FACADE_RECEIVERS = '/(new AccessAdministration\(\)\)|\$this->access|\$access)$/';

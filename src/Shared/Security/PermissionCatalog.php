@@ -25,6 +25,10 @@ final class PermissionCatalog
     public const ACCOUNTS_RESET_MFA = 'accounts.reset_mfa';
     /** Ein Konto auf eine andere Person umhaengen (Ticket #99); beim Einladen genuegt `accounts.invite`. */
     public const ACCOUNTS_LINK_PERSON = 'accounts.link_person';
+    /** Passwort eines Kontos ohne E-Mail schulweit per Einmal-Code zuruecksetzen (Ticket #30; Schulverwaltung). */
+    public const ACCOUNTS_RESET_PASSWORD = 'accounts.reset_password';
+    /** Dasselbe nur fuer Konten der Schueler/innen der heute selbst geleiteten Klassen (Ticket #30; Klassenleitung). */
+    public const ACCOUNTS_RESET_PASSWORD_OWN_STUDENTS = 'accounts.reset_password_own_students';
     public const SCHOOL_YEARS_VIEW = 'school_years.view';
     public const SCHOOL_YEARS_MANAGE = 'school_years.manage';
     public const CLASSES_VIEW = 'classes.view';
@@ -63,7 +67,10 @@ final class PermissionCatalog
      * Verwaltungsrechte oder ein Konto-Recht (der Verwalter der Deaktivierung braucht die Lesesicht), auch das Umhaengen auf eine
      * andere Person (Ticket #99).
      */
-    public const ACCOUNT_DETAIL_READERS = [...self::ADMINISTRATION, ...self::ACCOUNT_ACTION_RIGHTS, self::ACCOUNTS_LINK_PERSON];
+    public const ACCOUNT_DETAIL_READERS = [...self::ADMINISTRATION, ...self::ACCOUNT_ACTION_RIGHTS, self::ACCOUNTS_LINK_PERSON, self::ACCOUNTS_RESET_PASSWORD];
+
+    /** Wer ueberhaupt Passwoerter per Code zuruecksetzen darf (Ticket #30): schulweit oder nur eigene Schueler/innen. */
+    public const PASSWORD_RESET_RIGHTS = [self::ACCOUNTS_RESET_PASSWORD, self::ACCOUNTS_RESET_PASSWORD_OWN_STUDENTS];
 
     private const GROUP_ACCOUNTS = 'Konten';
     private const GROUP_ROLES = 'Rollen und Rechte';
@@ -86,6 +93,8 @@ final class PermissionCatalog
             ['key' => self::ACCOUNTS_REVOKE_SESSIONS, 'name' => 'Sitzungen von Konten beenden', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ACCOUNTS_RESET_MFA, 'name' => 'TOTP von Konten zurücksetzen', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ACCOUNTS_LINK_PERSON, 'name' => 'Konten mit Personen verknüpfen', 'group' => self::GROUP_ACCOUNTS],
+            ['key' => self::ACCOUNTS_RESET_PASSWORD, 'name' => 'Passwörter von Konten ohne E-Mail zurücksetzen', 'group' => self::GROUP_ACCOUNTS],
+            ['key' => self::ACCOUNTS_RESET_PASSWORD_OWN_STUDENTS, 'name' => 'Passwörter der Schüler/innen eigener Klassen zurücksetzen', 'group' => self::GROUP_ACCOUNTS],
             ['key' => self::ROLES_MANAGE, 'name' => 'Rollen verwalten', 'group' => self::GROUP_ROLES],
             ['key' => self::ROLES_ASSIGN, 'name' => 'Rollen vergeben und entziehen', 'group' => self::GROUP_ROLES],
             ['key' => self::PERMISSIONS_ASSIGN, 'name' => 'Einzelrechte vergeben und entziehen', 'group' => self::GROUP_ROLES],
